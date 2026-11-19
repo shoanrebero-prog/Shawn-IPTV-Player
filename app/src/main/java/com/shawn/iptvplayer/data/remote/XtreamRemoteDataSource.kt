@@ -6,6 +6,7 @@ import com.shawn.iptvplayer.PlaylistCredentials
 import com.shawn.iptvplayer.data.local.CatalogCategoryEntity
 import com.shawn.iptvplayer.data.local.CatalogDao
 import com.shawn.iptvplayer.data.local.CatalogItemEntity
+import com.shawn.iptvplayer.data.local.CatalogSectionStateEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -95,7 +96,8 @@ class XtreamRemoteDataSource {
         .build()
 
     fun profileId(credentials: PlaylistCredentials): String {
-        val raw = "${credentials.server.trimEnd('/').lowercase()}|${credentials.username.trim().lowercase()}"
+        // Some Xtream panels use case-sensitive usernames; preserve the exact entered account name.
+        val raw = "${credentials.server.trimEnd('/').lowercase()}|${credentials.username.trim()}"
         val hash = MessageDigest.getInstance("SHA-256").digest(raw.toByteArray(Charsets.UTF_8))
         return hash.joinToString("") { "%02x".format(it) }
     }
@@ -185,13 +187,34 @@ class XtreamRemoteDataSource {
             )
         } catch (error: Exception) {
             if (error is kotlinx.coroutines.CancellationException) throw error
-            // The previously active snapshot remains available when a refresh fails.
+            // Delete only the partial candidate. The previously active snapshot remains queryable.
             dao.deleteItemSnapshot(profileId, kind.apiName, snapshotId)
             dao.deleteCategorySnapshot(profileId, kind.apiName, snapshotId)
+            val message = safeError(error)
+            val updated = dao.markSectionError(
+                profileId = profileId,
+                kind = kind.apiName,
+                errorMessage = message,
+                failedAt = System.currentTimeMillis()
+            )
+            if (updated == 0) {
+                dao.setSectionState(
+                    CatalogSectionStateEntity(
+                        profileId = profileId,
+                        kind = kind.apiName,
+                        snapshotId = "",
+                        itemCount = 0,
+                        categoryCount = 0,
+                        lastSyncedAt = System.currentTimeMillis(),
+                        status = "ERROR",
+                        errorMessage = message
+                    )
+                )
+            }
             SectionRefreshResult(
                 kind = kind,
                 success = false,
-                message = safeError(error)
+                message = message
             )
         }
     }
