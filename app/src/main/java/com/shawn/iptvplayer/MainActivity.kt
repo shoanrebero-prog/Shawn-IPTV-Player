@@ -129,17 +129,13 @@ fun ShawnApp() {
         )
     }
     var destination by remember { mutableStateOf("HOME") }
-    var searchText by remember { mutableStateOf("") }
-    var committedSearch by remember { mutableStateOf("") }
     var categorySearchText by remember { mutableStateOf("") }
     var channelSearchText by remember { mutableStateOf("") }
     var committedChannelSearch by remember { mutableStateOf("") }
-    var searchKind by remember { mutableStateOf<CatalogKind?>(null) }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var sortOrder by remember { mutableStateOf(CatalogSort.DEFAULT) }
     var showSortMenu by remember { mutableStateOf(false) }
     var showCategoryMenu by remember { mutableStateOf(false) }
-    var showSearchKindMenu by remember { mutableStateOf(false) }
     var selectedSeries by remember { mutableStateOf<XtreamEntry?>(null) }
     var episodes by remember { mutableStateOf<List<XtreamEntry>>(emptyList()) }
     var playing by remember { mutableStateOf<XtreamEntry?>(null) }
@@ -168,10 +164,6 @@ fun ShawnApp() {
     }
     val categories by categoriesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
-    LaunchedEffect(searchText) {
-        delay(350)
-        committedSearch = searchText.trim()
-    }
     LaunchedEffect(channelSearchText) {
         delay(300)
         committedChannelSearch = channelSearchText.trim()
@@ -254,7 +246,7 @@ fun ShawnApp() {
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .imePadding()
-                    .padding(horizontal = 18.dp, vertical = 12.dp)
+                    .padding(if (playerFullscreen) 0.dp else 18.dp)
             ) {
                 if (!playerFullscreen) AppHeader(
                     title = "SHAWN IPTV PLAYER",
@@ -270,7 +262,7 @@ fun ShawnApp() {
                     }
                 )
 
-                Spacer(Modifier.height(14.dp))
+                if (!playerFullscreen) Spacer(Modifier.height(14.dp))
 
                 when {
                     !connected -> LoginScreen(
@@ -334,30 +326,6 @@ fun ShawnApp() {
                         onChangePlaylist = { connected = false }
                     )
 
-                    destination == "SEARCH" -> SearchScreen(
-                        query = searchText,
-                        onQuery = { searchText = it },
-                        selectedKind = searchKind,
-                        onKind = { searchKind = it },
-                        showKindMenu = showSearchKindMenu,
-                        onShowKindMenu = { showSearchKindMenu = it },
-                        sortOrder = sortOrder,
-                        showSortMenu = showSortMenu,
-                        onShowSortMenu = { showSortMenu = it },
-                        onSort = { sortOrder = it },
-                        items = pagedItems,
-                        busy = busy,
-                        onItem = { item ->
-                            openCatalogItem(
-                                item = item,
-                                credentials = saved,
-                                scope = scope,
-                                onPlay = { entry, url -> playing = entry; playUrl = url },
-                                onSeries = { series, list -> selectedSeries = series; episodes = list }
-                            )
-                        }
-                    )
-
                     activeKind != null -> SectionScreen(
                         kind = activeKind,
                         categories = categories,
@@ -406,7 +374,8 @@ fun ShawnApp() {
                         onSelect = {
                             destination = it
                             selectedCategory = null
-                            if (it != "SEARCH") searchText = ""
+                            categorySearchText = ""
+                            channelSearchText = ""
                         }
                     )
                 }
@@ -1042,8 +1011,7 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
         "HOME" to Icons.Outlined.Home,
         "LIVE TV" to Icons.Outlined.LiveTv,
         "MOVIES" to Icons.Outlined.Movie,
-        "TV SERIES" to Icons.Outlined.VideoLibrary,
-        "SEARCH" to Icons.Outlined.Search
+        "TV SERIES" to Icons.Outlined.VideoLibrary
     )
     NavigationBar(
         modifier = Modifier.fillMaxWidth(),
