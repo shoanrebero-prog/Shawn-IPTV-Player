@@ -3,6 +3,7 @@ package com.shawn.iptvplayer
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -82,6 +83,7 @@ private val Warning = Color(0xFFFFB36B)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent { ShawnApp() }
@@ -407,7 +409,7 @@ fun ShawnApp() {
 
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "SHAWN IPTV PLAYER  •  VERSION 1.2.0",
+                    "SHAWN IPTV PLAYER  •  VERSION 1.3.0",
                     color = Color(0xFF8FA3AF),
                     fontSize = 10.sp,
                     textAlign = TextAlign.Center,

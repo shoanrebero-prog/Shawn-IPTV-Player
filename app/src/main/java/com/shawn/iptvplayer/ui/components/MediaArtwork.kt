@@ -82,7 +82,7 @@ fun PosterCard(
                     )
                 } else {
                     Icon(
-                        image = if (kindLabel == "SERIES") Icons.Outlined.PlayCircleOutline else Icons.Outlined.Movie,
+                        imageVector = if (kindLabel == "SERIES") Icons.Outlined.PlayCircleOutline else Icons.Outlined.Movie,
                         contentDescription = null,
                         tint = Color(0xFF83B9D8),
                         modifier = Modifier.size(42.dp)
