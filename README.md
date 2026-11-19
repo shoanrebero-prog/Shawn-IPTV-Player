@@ -34,3 +34,13 @@ GitHub Actions builds a debug APK on pushes to `main`, `phase-b/**`, and `phase-
 - LibVLC is LGPL 2.1. Confirm distribution obligations and preserve the applicable license notices when shipping the app.
 
 Use only subscriptions and media streams you are authorized to access.
+
+
+## Phase C APK variants
+The debug workflow emits ABI-specific APKs and a universal APK:
+- `app-arm64-v8a-debug.apk` — most modern Android phones and ARM64 Android TV devices.
+- `app-armeabi-v7a-debug.apk` — older 32-bit ARM Android devices.
+- `app-x86-debug.apk` and `app-x86_64-debug.apk` — x86 Android devices/emulators.
+- `app-universal-debug.apk` — contains all four ABIs and is significantly larger.
+
+For a normal recent Android phone, install the ARM64 variant. Use the universal APK only when device ABI is unknown.

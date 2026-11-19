@@ -17,6 +17,17 @@ android {
         versionName = "1.4.0"
     }
 
+    // Per-ABI APKs keep the install download smaller. The universal APK is
+    // retained for maximum compatibility and device/emulator testing.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+            isUniversalApk = true
+        }
+    }
+
     buildTypes {
         release {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
