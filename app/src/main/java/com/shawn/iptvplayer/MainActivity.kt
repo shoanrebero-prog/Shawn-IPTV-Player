@@ -678,15 +678,15 @@ private fun SearchScreen(
 
 @Composable
 private fun PagingContentList(
-    items: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
+    lazyItems: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
     onItem: (CatalogItemEntity) -> Unit,
     busy: Boolean,
     emptyText: String
 ) {
-    when (val refresh = items.loadState.refresh) {
+    when (val refresh = lazyItems.loadState.refresh) {
         is LoadState.Error -> ErrorPanel(
             message = refresh.error.message ?: "Could not load this section.",
-            onRetry = { items.retry() }
+            onRetry = { lazyItems.retry() }
         )
         is LoadState.Loading -> {
             Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
@@ -694,27 +694,27 @@ private fun PagingContentList(
             }
         }
         else -> {
-            if (items.itemCount == 0 && !busy) {
+            if (lazyItems.itemCount == 0 && !busy) {
                 Text(emptyText, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(18.dp))
             }
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                items(items.itemCount) { index ->
-                    val item = items[index]
+                items(lazyItems.itemCount) { index ->
+                    val item = lazyItems[index]
                     if (item != null) CatalogRow(item = item, onClick = { onItem(item) })
                 }
-                if (items.loadState.append is LoadState.Loading) {
+                if (lazyItems.loadState.append is LoadState.Loading) {
                     item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Blue)
                     } }
                 }
-                if (items.loadState.append is LoadState.Error) {
+                if (lazyItems.loadState.append is LoadState.Error) {
                     item {
                         ErrorPanel(
-                            message = items.loadState.append.endOfPaginationReached.toString(),
-                            onRetry = { items.retry() }
+                            message = (lazyItems.loadState.append as? LoadState.Error)?.error?.message ?: "Could not load more items.",
+                            onRetry = { lazyItems.retry() }
                         )
                     }
                 }
@@ -831,20 +831,20 @@ private fun SeriesEpisodesScreen(
 @Composable
 private fun PlayerScreen(entry: XtreamEntry, url: String) {
     val context = LocalContext.current
-    val player = remember(url) {
+    val exoPlayer = remember(url) {
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(PlayerMediaItem.fromUri(url))
             prepare()
             playWhenReady = true
         }
     }
-    DisposableEffect(player) { onDispose { player.release() } }
+    DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
     Text(entry.name, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {
-                player = this@apply.let { player }
+                this.player = exoPlayer
                 useController = true
             }
         },
