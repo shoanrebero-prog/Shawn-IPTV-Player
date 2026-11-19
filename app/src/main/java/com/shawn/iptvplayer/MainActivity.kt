@@ -548,7 +548,7 @@ private fun SectionSummaryTile(
 }
 
 @Composable
-private fun SectionScreen(
+private fun ColumnScope.SectionScreen(
     kind: CatalogKind,
     categories: List<com.shawn.iptvplayer.data.local.CatalogCategoryEntity>,
     selectedCategory: String?,
@@ -611,7 +611,7 @@ private fun SectionScreen(
 }
 
 @Composable
-private fun SearchScreen(
+private fun ColumnScope.SearchScreen(
     query: String,
     onQuery: (String) -> Unit,
     selectedKind: CatalogKind?,
@@ -677,7 +677,7 @@ private fun SearchScreen(
 }
 
 @Composable
-private fun PagingContentList(
+private fun ColumnScope.PagingContentList(
     lazyItems: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
     onItem: (CatalogItemEntity) -> Unit,
     busy: Boolean,
@@ -796,7 +796,7 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
 }
 
 @Composable
-private fun SeriesEpisodesScreen(
+private fun ColumnScope.SeriesEpisodesScreen(
     series: XtreamEntry,
     episodes: List<XtreamEntry>,
     onPlay: (XtreamEntry) -> Unit,
