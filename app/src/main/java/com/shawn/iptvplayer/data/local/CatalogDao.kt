@@ -40,7 +40,7 @@ interface CatalogDao {
     fun observeSectionState(profileId: String, kind: String): Flow<CatalogSectionStateEntity?>
 
     @Query("""
-        SELECT * FROM catalog_categories AS c
+        SELECT c.* FROM catalog_categories AS c
         INNER JOIN catalog_section_state AS s
             ON c.profileId = s.profileId
             AND c.kind = s.kind
@@ -51,7 +51,7 @@ interface CatalogDao {
     fun observeActiveCategories(profileId: String, kind: String): Flow<List<CatalogCategoryEntity>>
 
     @Query("""
-        SELECT * FROM catalog_items AS i
+        SELECT i.* FROM catalog_items AS i
         INNER JOIN catalog_section_state AS s
             ON i.profileId = s.profileId
             AND i.kind = s.kind
