@@ -178,43 +178,46 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String, onFullscree
             else Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    entry.name,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+        if (!fullscreen) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        entry.name,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        when (entry.kind.name) {
+                            "LIVE" -> "LIVE TV"
+                            "MOVIE" -> "MOVIE"
+                            "SERIES", "EPISODE" -> "SERIES / EPISODE"
+                            else -> "NOW PLAYING"
+                        },
+                        color = PlayerMuted,
+                        fontSize = 9.sp,
+                        letterSpacing = 1.4.sp
+                    )
+                }
+                FilterChip(
+                    selected = activeEngine == PlayerEngine.VLC,
+                    onClick = { chooseEngine(PlayerEngine.VLC) },
+                    label = { Text("VLC", fontWeight = FontWeight.Bold) }
                 )
-                Text(
-                    when (entry.kind.name) {
-                        "LIVE" -> "LIVE TV"
-                        "MOVIE" -> "MOVIE"
-                        "SERIES", "EPISODE" -> "SERIES / EPISODE"
-                        else -> "NOW PLAYING"
-                    },
-                    color = PlayerMuted,
-                    fontSize = 9.sp,
-                    letterSpacing = 1.4.sp
+                Spacer(Modifier.width(6.dp))
+                FilterChip(
+                    selected = activeEngine == PlayerEngine.MEDIA3,
+                    onClick = { chooseEngine(PlayerEngine.MEDIA3) },
+                    label = { Text("Media3", fontWeight = FontWeight.Bold) }
                 )
             }
-            FilterChip(
-                selected = activeEngine == PlayerEngine.VLC,
-                onClick = { chooseEngine(PlayerEngine.VLC) },
-                label = { Text("VLC", fontWeight = FontWeight.Bold) }
-            )
-            Spacer(Modifier.width(6.dp))
-            FilterChip(
-                selected = activeEngine == PlayerEngine.MEDIA3,
-                onClick = { chooseEngine(PlayerEngine.MEDIA3) },
-                label = { Text("Media3", fontWeight = FontWeight.Bold) }
-            )
-        }
+    
+            }
 
         Box(
             modifier = (if (fullscreen) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
@@ -364,8 +367,33 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String, onFullscree
                     }
                 }
             }
+            Row(
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                    .background(Color(0xCC102233), RoundedCornerShape(12.dp)).padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box {
+                    TextButton(onClick = { aspectMenu = true }) {
+                        Text("FIT: $aspectRatio", color = Color.White, fontSize = 10.sp)
+                    }
+                    DropdownMenu(expanded = aspectMenu, onDismissRequest = { aspectMenu = false }) {
+                        listOf("FIT", "FILL", "16:9", "4:3", "STRETCH").forEach { mode ->
+                            DropdownMenuItem(text = { Text(mode) }, onClick = { aspectRatio = mode; aspectMenu = false })
+                        }
+                    }
+                }
+                IconButton(onClick = { fullscreen = !fullscreen }) {
+                    Icon(
+                        if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                        contentDescription = if (fullscreen) "Exit full screen" else "Full screen",
+                        tint = Color.White
+                    )
+                }
+            }
+
         }
 
+        if (!fullscreen) {
         if (statusMessage.isNotBlank() && playerError.isBlank()) {
             Text(statusMessage, color = PlayerMuted, fontSize = 10.sp)
         }
@@ -524,6 +552,7 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String, onFullscree
             color = PlayerMuted,
             fontSize = 9.sp
         )
+        }
     }
 }
 
