@@ -44,3 +44,12 @@ The debug workflow emits ABI-specific APKs and a universal APK:
 - `app-universal-debug.apk` — contains all four ABIs and is significantly larger.
 
 For a normal recent Android phone, install the ARM64 variant. Use the universal APK only when device ABI is unknown.
+
+
+## Phase D — Personal library foundation (version 1.5.0, in development)
+- Adds profile-scoped user media state independent of provider catalogue snapshots.
+- Preserves favourites and playback progress when the Xtream catalogue is refreshed.
+- Stores last-watched time, resume position, duration and play count.
+- Adds repository flows for Favourites and Continue Watching.
+- Migrates existing favourite and watch-progress flags from database version 1 without destructive migration.
+- UI wiring and real-device resume testing remain the next validation steps.
