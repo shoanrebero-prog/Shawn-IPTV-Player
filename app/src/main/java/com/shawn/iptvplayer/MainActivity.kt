@@ -612,6 +612,9 @@ private fun ColumnScope.HomeScreen(
     status: String,
     online: Boolean,
     busy: Boolean,
+    continueWatching: List<CatalogItemEntity>,
+    onResumeItem: (CatalogItemEntity) -> Unit,
+    onFavoriteChange: (CatalogItemEntity, Boolean) -> Unit,
     onOpenSection: (String) -> Unit,
     onRefreshAll: () -> Unit,
     onChangePlaylist: () -> Unit
@@ -637,6 +640,40 @@ private fun ColumnScope.HomeScreen(
             }
         }
         item { ShawnHeroBanner(playlistName = playlistName, onExploreLive = { onOpenSection("LIVE TV") }) }
+        if (continueWatching.isNotEmpty()) {
+            item {
+                Text("CONTINUE WATCHING", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    items(continueWatching, key = { "${it.kind}:${it.itemId}" }) { item ->
+                        Column(Modifier.width(142.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            PosterCard(
+                                title = item.name,
+                                imageUrl = item.iconUrl,
+                                kindLabel = item.kind,
+                                year = item.year,
+                                rating = item.rating,
+                                isHd = item.isHd,
+                                onClick = { onResumeItem(item) },
+                                modifier = Modifier.width(142.dp),
+                                isFavorite = item.isFavorite,
+                                onFavoriteClick = { onFavoriteChange(item, !item.isFavorite) }
+                            )
+                            val progress = if (item.durationMs > 0L) {
+                                (item.resumePositionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0f, 1f)
+                            } else 0f
+                            LinearProgressIndicator(
+                                progress = progress,
+                                modifier = Modifier.fillMaxWidth().height(3.dp),
+                                color = Blue,
+                                trackColor = PanelRaised
+                            )
+                            Text("Resume · ${(progress * 100).toInt()}% watched", color = Muted, fontSize = 9.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("YOUR CONTENT", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
@@ -728,6 +765,9 @@ private fun ColumnScope.SectionScreen(
     items: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
     busy: Boolean,
     sectionState: CatalogSectionStateEntity?,
+    credentials: PlaylistCredentials?,
+    repository: CatalogRepository,
+    onFavoriteChange: (CatalogItemEntity, Boolean) -> Unit,
     onRefresh: () -> Unit,
     onItem: (CatalogItemEntity) -> Unit
 ) {
@@ -774,20 +814,25 @@ private fun ColumnScope.SectionScreen(
             Icon(Icons.Outlined.Refresh, contentDescription = "Refresh section", tint = Blue)
         }
     }
-    Text("${sectionState?.itemCount ?: 0} items in local catalogue",
-        color = Muted, fontSize = 11.sp)
+    Text("${sectionState?.itemCount ?: 0} items in local catalogue", color = Muted, fontSize = 11.sp)
     if (sectionState?.status == "ERROR") {
         Spacer(Modifier.height(6.dp))
-        Column(
-            Modifier.fillMaxWidth().background(Color(0xFF392B20), RoundedCornerShape(8.dp)).padding(10.dp)
-        ) {
-            Text("Refresh failed — saved content is kept.", color = Warning, fontSize = 11.sp,
-                fontWeight = FontWeight.Bold)
+        Column(Modifier.fillMaxWidth().background(Color(0xFF392B20), RoundedCornerShape(8.dp)).padding(10.dp)) {
+            Text("Refresh failed — saved content is kept.", color = Warning, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text(sectionState.errorMessage, color = Muted, fontSize = 10.sp)
         }
     }
     Spacer(Modifier.height(8.dp))
-    PagingContentList(lazyItems = items, onItem = onItem, busy = busy, emptyText = "No content in this section yet.", kind = kind)
+    PagingContentList(
+        lazyItems = items,
+        onItem = onItem,
+        busy = busy,
+        emptyText = "No content in this section yet.",
+        kind = kind,
+        credentials = credentials,
+        repository = repository,
+        onFavoriteChange = onFavoriteChange
+    )
 }
 
 @Composable
@@ -804,6 +849,9 @@ private fun ColumnScope.SearchScreen(
     onSort: (CatalogSort) -> Unit,
     items: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
     busy: Boolean,
+    credentials: PlaylistCredentials?,
+    repository: CatalogRepository,
+    onFavoriteChange: (CatalogItemEntity, Boolean) -> Unit,
     onItem: (CatalogItemEntity) -> Unit
 ) {
     Text("SEARCH", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -852,10 +900,18 @@ private fun ColumnScope.SearchScreen(
     }
     Spacer(Modifier.height(6.dp))
     if (query.isBlank()) {
-        Text("Search is indexed locally. Enter at least one character.",
-            color = Muted, fontSize = 12.sp)
+        Text("Search is indexed locally. Enter at least one character.", color = Muted, fontSize = 12.sp)
     } else {
-        PagingContentList(lazyItems = items, onItem = onItem, busy = busy, emptyText = "No matching content.", kind = selectedKind)
+        PagingContentList(
+            lazyItems = items,
+            onItem = onItem,
+            busy = busy,
+            emptyText = "No matching content.",
+            kind = selectedKind,
+            credentials = credentials,
+            repository = repository,
+            onFavoriteChange = onFavoriteChange
+        )
     }
 }
 
@@ -865,7 +921,10 @@ private fun ColumnScope.PagingContentList(
     onItem: (CatalogItemEntity) -> Unit,
     busy: Boolean,
     emptyText: String,
-    kind: CatalogKind? = null
+    kind: CatalogKind? = null,
+    credentials: PlaylistCredentials? = null,
+    repository: CatalogRepository? = null,
+    onFavoriteChange: (CatalogItemEntity, Boolean) -> Unit = { _, _ -> }
 ) {
     when (val refresh = lazyItems.loadState.refresh) {
         is LoadState.Error -> ErrorPanel(
@@ -903,13 +962,9 @@ private fun ColumnScope.PagingContentList(
                     horizontalArrangement = Arrangement.spacedBy(11.dp),
                     verticalArrangement = Arrangement.spacedBy(13.dp)
                 ) {
-                    items(
-                        count = lazyItems.itemCount,
-                        key = { index: Int ->
-                            lazyItems.peek(index)?.let { item -> "${item.kind}:${item.itemId}" }
-                                ?: "poster-placeholder-$index"
-                        }
-                    ) { index: Int ->
+                    items(count = lazyItems.itemCount, key = { index: Int ->
+                        lazyItems.peek(index)?.let { item -> "${item.kind}:${item.itemId}" } ?: "poster-placeholder-$index"
+                    }) { index: Int ->
                         val item = lazyItems[index]
                         if (item != null) {
                             PosterCard(
@@ -919,7 +974,9 @@ private fun ColumnScope.PagingContentList(
                                 year = item.year,
                                 rating = item.rating,
                                 isHd = item.isHd,
-                                onClick = { onItem(item) }
+                                onClick = { onItem(item) },
+                                isFavorite = item.isFavorite,
+                                onFavoriteClick = { onFavoriteChange(item, !item.isFavorite) }
                             )
                         }
                     }
@@ -947,7 +1004,13 @@ private fun ColumnScope.PagingContentList(
                 ) {
                     items(lazyItems.itemCount) { index ->
                         val item = lazyItems[index]
-                        if (item != null) CatalogRow(item = item, onClick = { onItem(item) })
+                        if (item != null) CatalogRow(
+                            item = item,
+                            onClick = { onItem(item) },
+                            credentials = credentials,
+                            repository = repository,
+                            onFavoriteChange = onFavoriteChange
+                        )
                     }
                     if (lazyItems.loadState.append is LoadState.Loading) {
                         item {
@@ -971,42 +1034,69 @@ private fun ColumnScope.PagingContentList(
 }
 
 @Composable
-private fun CatalogRow(item: CatalogItemEntity, onClick: () -> Unit) {
+private fun CatalogRow(
+    item: CatalogItemEntity,
+    onClick: () -> Unit,
+    credentials: PlaylistCredentials? = null,
+    repository: CatalogRepository? = null,
+    onFavoriteChange: (CatalogItemEntity, Boolean) -> Unit = { _, _ -> }
+) {
+    var programmes by remember(item.itemId) { mutableStateOf<List<EpgProgramme>>(emptyList()) }
+    val epgProfileKey = credentials?.let { "${it.server.lowercase()}|${it.username}|${it.password.hashCode()}" }
+    LaunchedEffect(epgProfileKey, item.kind, item.itemId) {
+        programmes = if (item.kind == "LIVE" && credentials != null && repository != null) {
+            runCatching { repository.getShortEpg(credentials, item.itemId) }.getOrDefault(emptyList())
+        } else emptyList()
+    }
+    val nowSeconds = System.currentTimeMillis() / 1000L
+    val currentProgramme = programmes.firstOrNull { nowSeconds >= it.startTimestamp && nowSeconds < it.stopTimestamp }
+        ?: programmes.firstOrNull()
+    val nextProgramme = programmes.firstOrNull { currentProgramme != null && it.startTimestamp >= currentProgramme.stopTimestamp }
+    val progress = currentProgramme?.let {
+        ((nowSeconds - it.startTimestamp).toFloat() / (it.stopTimestamp - it.startTimestamp).toFloat()).coerceIn(0f, 1f)
+    } ?: 0f
+
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             ChannelArtwork(imageUrl = item.iconUrl)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(
-                    item.name,
-                    color = TextPrimary,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    "${item.kind} • ${item.categoryName.ifBlank { "Uncategorised" }}",
-                    color = Muted,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            if (item.isHd) {
-                Surface(shape = RoundedCornerShape(5.dp), color = Color(0xFF123F3C)) {
-                    Text("HD", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+                Text(item.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("${item.kind} • ${item.categoryName.ifBlank { "Uncategorised" }}", color = Muted,
+                    fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (item.kind == "LIVE" && currentProgramme != null) {
+                    Text("NOW  ·  ${currentProgramme.title}", color = Color(0xFF9ED9FF), fontSize = 9.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    LinearProgressIndicator(progress = progress, modifier = Modifier.fillMaxWidth().height(3.dp),
+                        color = Blue, trackColor = PanelRaised)
+                    if (nextProgramme != null) Text("NEXT  ·  ${nextProgramme.title}", color = Muted, fontSize = 9.sp,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                } else if (item.isWatched) {
+                    Text("WATCHED", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                } else if (item.resumePositionMs > 0L && item.durationMs > 0L) {
+                    val pct = (item.resumePositionMs.toFloat() / item.durationMs.toFloat()).coerceIn(0f, 1f)
+                    LinearProgressIndicator(progress = pct, modifier = Modifier.fillMaxWidth().height(3.dp),
+                        color = Blue, trackColor = PanelRaised)
+                    Text("RESUME  ·  ${(pct * 100).toInt()}%", color = Muted, fontSize = 9.sp)
                 }
-                Spacer(Modifier.width(8.dp))
+            }
+            if (item.isHd) Surface(shape = RoundedCornerShape(5.dp), color = Color(0xFF123F3C)) {
+                Text("HD", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+            }
+            IconButton(onClick = { onFavoriteChange(item, !item.isFavorite) }) {
+                Icon(
+                    imageVector = if (item.isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                    contentDescription = if (item.isFavorite) "Remove from favourites" else "Add to favourites",
+                    tint = if (item.isFavorite) Color(0xFFFF7898) else Muted,
+                    modifier = Modifier.size(18.dp)
+                )
             }
             Icon(Icons.Outlined.ArrowForward, contentDescription = "Open", tint = Blue)
         }
@@ -1081,6 +1171,29 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
 }
 
 @Composable
+private fun ColumnScope.FavoritesScreen(
+    items: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
+    busy: Boolean,
+    credentials: PlaylistCredentials?,
+    repository: CatalogRepository,
+    onFavoriteChange: (CatalogItemEntity, Boolean) -> Unit,
+    onItem: (CatalogItemEntity) -> Unit
+) {
+    Text("YOUR FAVOURITES", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Text("Your saved channels, movies and series", color = Muted, fontSize = 11.sp)
+    Spacer(Modifier.height(8.dp))
+    PagingContentList(
+        lazyItems = items,
+        onItem = onItem,
+        busy = busy,
+        emptyText = "You have not saved any favourites yet.",
+        credentials = credentials,
+        repository = repository,
+        onFavoriteChange = onFavoriteChange
+    )
+}
+
+@Composable
 private fun ColumnScope.SeriesEpisodesScreen(
     series: XtreamEntry,
     episodes: List<XtreamEntry>,
@@ -1114,8 +1227,18 @@ private fun ColumnScope.SeriesEpisodesScreen(
 }
 
 @Composable
-private fun ColumnScope.PlayerScreen(entry: XtreamEntry, url: String) {
-    PremiumPlayerScreen(entry, url)
+private fun ColumnScope.PlayerScreen(
+    entry: XtreamEntry,
+    url: String,
+    item: CatalogItemEntity?,
+    onPlaybackProgress: (Long, Long) -> Unit
+) {
+    PremiumPlayerScreen(
+        entry = entry,
+        url = url,
+        resumePositionMs = item?.resumePositionMs ?: 0L,
+        onPlaybackProgress = if (item == null) null else onPlaybackProgress
+    )
 }
 
 @Composable
