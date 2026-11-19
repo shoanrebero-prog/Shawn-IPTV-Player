@@ -531,17 +531,8 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String, onFullscree
                         color = PlayerMuted,
                         fontSize = 9.sp
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = { fullscreen = !fullscreen }) {
-                            Icon(
-                                if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
-                                contentDescription = if (fullscreen) "Exit full screen" else "Full screen",
-                                tint = PlayerBlue
-                            )
-                        }
-                        IconButton(onClick = { enterPictureInPicture(context) }) {
-                            Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = "Picture in picture", tint = PlayerBlue)
-                        }
+                    IconButton(onClick = { enterPictureInPicture(context) }) {
+                        Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = "Picture in picture", tint = PlayerBlue)
                     }
                 }
             }
