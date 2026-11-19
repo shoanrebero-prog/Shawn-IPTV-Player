@@ -1,35 +1,51 @@
 # SHAWN IPTV PLAYER
 
-Android IPTV player using the Xtream Codes-compatible Player API.
+Native Android IPTV player built with Kotlin and Jetpack Compose, using the Xtream Codes-compatible Player API.
 
-## Version 1.1.1
-- Encrypts one saved playlist locally with AES-GCM and an Android Keystore key.
-- Restores and refreshes the saved playlist on app launch.
-- Loads Live TV, VOD/movie and TV series catalogues from the provider API.
-- Displays the status and item count for each catalogue API action.
-- Shows provider HTTP errors, invalid JSON, API error messages and network errors instead of silently hiding all failures.
-- Includes a refresh-content action and category filters.
-- Plays live streams, movies and series episodes using Android Media3 / ExoPlayer.
+## Version 1.2.0 — Phase A networking and data foundation
 
-## Backend diagnostics
-After login, the dashboard shows the result for:
-- `get_live_categories`
-- `get_live_streams`
-- `get_vod_categories`
-- `get_vod_streams`
-- `get_series_categories`
-- `get_series`
+### Preserved
+- Kotlin + Jetpack Compose / Material 3 app framework.
+- Xtream Codes account authentication.
+- Encrypted single-playlist storage using AES-GCM and Android Keystore.
+- Existing Media3 playback helper for this phase.
 
-A successful login does not guarantee that the provider has enabled every catalogue action. Use the status rows to identify the action that failed or returned no items.
+### Phase A additions
+- Room local catalogue database.
+- External-content FTS4 index for local name/category search.
+- Paging 3 for section and search result lists.
+- Streaming JSON parsing into Room in batches rather than loading full VOD/Series arrays into Compose memory.
+- Per-section refresh for Live TV, Movies and Series.
+- Four-attempt exponential network retry for transient I/O and HTTP 429/5xx responses.
+- System DNS followed by Cloudflare and Google DNS-over-HTTPS fallback, retaining HTTPS hostname verification.
+- Network connectivity monitoring and automatic refresh after network reconnect.
+- Per-section refresh error state that preserves the last successful snapshot.
+- Debounced global search across Live TV, Movies and Series, with type filters and grouped type ordering.
+- Sort options: provider order, A–Z, Z–A, recently added, rating, year and most watched.
+- Category filtering.
+- Safe error messages that do not print usernames, passwords or complete provider URLs.
 
-## Build and download
-GitHub Actions builds a debug APK on each push to `main`. Open **Actions**, choose the newest successful **Build SHAWN IPTV PLAYER APK** run, and download the `shawn-iptv-player-debug-apk` artifact.
+### Data storage
+- Room database: `shawn_catalog.db`
+- Catalogue rows use profile, section and snapshot identifiers.
+- New snapshots are only made active after a section refresh completes.
+- A failed refresh removes only its partial candidate snapshot and retains the previously active content.
+- Playlist credentials remain encrypted separately in Android Keystore-backed storage.
 
-## Notes
-- This is an early IPTV player. Provider panels may use different API behaviour or stream formats.
-- Live stream URLs currently use the common Xtream `/live/user/pass/id.ts` format; some providers may require a different live extension or stream path.
-- This version stores one playlist profile locally. Use **REMOVE SAVED PLAYLIST** to remove it.
-- Prefer HTTPS. HTTP does not encrypt playlist credentials in transit.
-- Samsung Smart TVs use Tizen and require a separate Tizen app; Android APKs do not install natively on Tizen TVs.
+### Build
+GitHub Actions builds the debug APK on each push to `main`.
+1. Open the repository's **Actions** tab.
+2. Open the latest successful **Build SHAWN IPTV PLAYER APK** run.
+3. Download `shawn-iptv-player-debug-apk` to test the app.
+4. Download `shawn-iptv-player-phase-a-source` to get the complete Phase A source bundle.
 
-Use only subscriptions and media streams you are authorized to access.
+## Known Phase A limitations
+- Provider APIs vary. Some panels disable particular Xtream actions or return non-standard JSON; endpoint-level errors are shown in the app.
+- This app expects the standard Xtream Player API array responses for catalogue actions.
+- The current Room database is an initial schema for this development build. Do not treat it as an upgrade-ready production release until a migration is added before public distribution.
+- Search currently indexes item names and category names. Search history, language filters, parental controls and more advanced metadata filters are later work.
+- The most-watched sort field is prepared but becomes meaningful after playback-history tracking is added.
+- ExoPlayer remains the playback engine in Phase A. libVLC and the advanced player are Phase C.
+- Samsung Smart TVs use Tizen and require a separate application; Android APKs do not install natively on Tizen TVs.
+
+Use only subscriptions and media streams you are authorized to access. HTTPS is strongly recommended because HTTP does not encrypt credentials in transit.
