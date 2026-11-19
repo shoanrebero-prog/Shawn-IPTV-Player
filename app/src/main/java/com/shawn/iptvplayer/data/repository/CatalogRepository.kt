@@ -55,6 +55,12 @@ class CatalogRepository(context: Context) {
     fun observeSectionState(profileId: String, kind: CatalogKind): Flow<CatalogSectionStateEntity?> =
         dao.observeSectionState(profileId, kind.apiName)
 
+    suspend fun getSectionState(profileId: String, kind: CatalogKind): CatalogSectionStateEntity? =
+        dao.getSectionState(profileId, kind.apiName)
+
+    suspend fun hasCatalog(profileId: String, kind: CatalogKind): Boolean =
+        dao.getSectionState(profileId, kind.apiName) != null
+
     fun observeCategories(profileId: String, kind: CatalogKind): Flow<List<CatalogCategoryEntity>> =
         dao.observeActiveCategories(profileId, kind.apiName)
 
