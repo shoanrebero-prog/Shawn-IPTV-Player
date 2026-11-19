@@ -182,6 +182,7 @@ class XtreamRemoteDataSource {
                 message = if (received == 0L) "Provider returned no items for this section." else "Loaded $received items."
             )
         } catch (error: Exception) {
+            if (error is kotlinx.coroutines.CancellationException) throw error
             // The previously active snapshot remains available when a refresh fails.
             dao.deleteItemSnapshot(profileId, kind.apiName, snapshotId)
             dao.deleteCategorySnapshot(profileId, kind.apiName, snapshotId)
@@ -248,6 +249,8 @@ class XtreamRemoteDataSource {
         dao: CatalogDao,
         onProgress: (Long) -> Unit
     ): Long = executeWithRetry(kind.streamAction) {
+        // A retry replays the response from the beginning; discard this failed attempt's partial batch.
+        dao.deleteItemSnapshot(profileId, kind.apiName, snapshotId)
         val request = Request.Builder()
             .url(apiUrl(credentials, kind.streamAction))
             .header("User-Agent", "SHAWN IPTV PLAYER/1.2")
@@ -345,7 +348,7 @@ class XtreamRemoteDataSource {
                 JsonToken.STRING, JsonToken.NUMBER -> values[key] = reader.nextString()
                 JsonToken.BOOLEAN -> values[key] = reader.nextBoolean().toString()
                 JsonToken.NULL -> {
-                    reader.nextNull<Any>()
+                    reader.nextNull()
                     values[key] = ""
                 }
                 else -> reader.skipValue()
@@ -386,7 +389,7 @@ class XtreamRemoteDataSource {
     private suspend fun <T> executeWithRetry(
         operation: String,
         maxAttempts: Int = 4,
-        block: () -> T
+        block: suspend () -> T
     ): T {
         var lastError: Exception? = null
         for (attempt in 1..maxAttempts) {
