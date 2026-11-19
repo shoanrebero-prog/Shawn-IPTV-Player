@@ -95,7 +95,9 @@ object XtreamClient {
                     checks = results.map { it.check }
                 )
                 val total = catalog.live.size + catalog.movies.size + catalog.series.size
-                val failedActions = catalog.checks.filter { it.status != "OK" }
+                val failedActions = catalog.checks.filter {
+                    it.status != "OK" && it.status != "EMPTY"
+                }
                 val message = when {
                     total > 0 ->
                         "Loaded ${catalog.live.size} live channels • ${catalog.movies.size} movies • ${catalog.series.size} series."
