@@ -13,19 +13,12 @@ android {
         applicationId = "com.shawn.iptvplayer"
         minSdk = 23
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.1.1"
+        versionCode = 5
+        versionName = "1.2.0"
     }
 
     buildFeatures {
         compose = true
-    }
-
-    kapt {
-        correctErrorTypes = true
-        arguments {
-            arg("room.schemaLocation", "$projectDir/schemas")
-        }
     }
 
     compileOptions {
@@ -35,6 +28,13 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+}
+
+kapt {
+    correctErrorTypes = true
+    arguments {
+        arg("room.schemaLocation", "$projectDir/schemas")
     }
 }
 
