@@ -107,7 +107,12 @@ interface ShawnPlayerController {
 }
 
 @Composable
-fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
+fun ColumnScope.PremiumPlayerScreen(
+    entry: XtreamEntry,
+    url: String,
+    resumePositionMs: Long = 0L,
+    onPlaybackProgress: ((Long, Long) -> Unit)? = null
+) {
     val context = LocalContext.current
     val preferences = remember { PlayerEnginePreferences(context) }
     var preferredEngine by remember { mutableStateOf(preferences.preferredEngine()) }
@@ -127,6 +132,19 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
     var playerError by remember(url) { mutableStateOf("") }
     var statusMessage by remember(url) { mutableStateOf("Preparing stream…") }
 
+
+    var lastPersistedBucket by remember(url) { mutableStateOf(-1L) }
+
+    LaunchedEffect(positionMs, durationMs) {
+        val callback = onPlaybackProgress
+        if (callback != null && durationMs > 0L && positionMs > 0L) {
+            val bucket = positionMs / 10_000L
+            if (bucket > lastPersistedBucket) {
+                lastPersistedBucket = bucket
+                callback(positionMs, durationMs)
+            }
+        }
+    }
 
     fun chooseEngine(engine: PlayerEngine) {
         preferredEngine = engine
@@ -236,6 +254,7 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
                     PlayerEngine.VLC -> VlcPlayerSurface(
                         url = url,
                         aspectRatio = aspectRatio,
+                        resumePositionMs = resumePositionMs,
                         onControllerReady = { controller = it },
                         onProgress = { position, duration, playing ->
                             positionMs = position
@@ -467,6 +486,7 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
 private fun VlcPlayerSurface(
     url: String,
     aspectRatio: String,
+    resumePositionMs: Long,
     onControllerReady: (ShawnPlayerController?) -> Unit,
     onProgress: (Long, Long, Boolean) -> Unit,
     onTracks: (List<PlayerTrackOption>, List<PlayerTrackOption>) -> Unit,
@@ -547,7 +567,7 @@ private fun VlcPlayerSurface(
         modifier = Modifier.fillMaxSize()
     )
 
-    LaunchedEffect(url, softwareRetry) {
+    LaunchedEffect(url, softwareRetry, resumePositionMs) {
         runCatching { mediaPlayer.stop() }
         val media = Media(libVlc, Uri.parse(url))
         media.setHWDecoderEnabled(!softwareRetry, false)
@@ -558,6 +578,10 @@ private fun VlcPlayerSurface(
         mediaPlayer.media = media
         media.release()
         mediaPlayer.play()
+        if (resumePositionMs > 0L) {
+            delay(900)
+            runCatching { mediaPlayer.setTime(resumePositionMs) }
+        }
         onStatus(if (softwareRetry) "Retrying stream with software decoding…" else "Starting VLC…")
     }
 
@@ -602,6 +626,7 @@ private fun onTracksFromVlc(
 private fun Media3PlayerSurface(
     url: String,
     aspectRatio: String,
+    resumePositionMs: Long,
     onControllerReady: (ShawnPlayerController?) -> Unit,
     onProgress: (Long, Long, Boolean) -> Unit,
     onTracks: (List<PlayerTrackOption>, List<PlayerTrackOption>) -> Unit,
@@ -612,6 +637,7 @@ private fun Media3PlayerSurface(
         ExoPlayer.Builder(context).build().apply {
             setMediaItem(Media3Item.fromUri(url))
             prepare()
+            if (resumePositionMs > 0L) seekTo(resumePositionMs)
             playWhenReady = true
         }
     }
