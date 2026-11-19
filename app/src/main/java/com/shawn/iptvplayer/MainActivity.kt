@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -839,12 +838,13 @@ private fun ColumnScope.PagingContentList(
                     horizontalArrangement = Arrangement.spacedBy(11.dp),
                     verticalArrangement = Arrangement.spacedBy(13.dp)
                 ) {
-                    gridItems(
+                    items(
                         count = lazyItems.itemCount,
-                        key = { index ->
-                            lazyItems.peek(index)?.let { "${it.kind}:${it.itemId}" } ?: "poster-placeholder-$index"
+                        key = { index: Int ->
+                            lazyItems.peek(index)?.let { item -> "${item.kind}:${item.itemId}" }
+                                ?: "poster-placeholder-$index"
                         }
-                    ) { index ->
+                    ) { index: Int ->
                         val item = lazyItems[index]
                         if (item != null) {
                             PosterCard(
