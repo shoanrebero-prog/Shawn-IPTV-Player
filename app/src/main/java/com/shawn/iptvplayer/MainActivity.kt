@@ -6,12 +6,11 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,9 +25,21 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.paging.LoadState
+import androidx.paging.PagingData
+import androidx.paging.compose.collectAsLazyPagingItems
 import androidx.media3.common.MediaItem as PlayerMediaItem
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
+import com.shawn.iptvplayer.core.network.NetworkMonitor
+import com.shawn.iptvplayer.data.local.CatalogItemEntity
+import com.shawn.iptvplayer.data.local.CatalogSectionStateEntity
+import com.shawn.iptvplayer.data.remote.CatalogKind
+import com.shawn.iptvplayer.data.repository.CatalogRepository
+import com.shawn.iptvplayer.data.repository.CatalogSort
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 
 private val Night = Color(0xFF06131B)
@@ -38,6 +49,7 @@ private val Blue = Color(0xFF168CFF)
 private val TextPrimary = Color(0xFFF4F8FB)
 private val Muted = Color(0xFFB4C2CC)
 private val Green = Color(0xFF69D69A)
+private val Warning = Color(0xFFFFB36B)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,10 +59,14 @@ class MainActivity : ComponentActivity() {
 }
 
 enum class MediaKind { LIVE, MOVIE, SERIES, EPISODE }
+
 data class PlaylistCredentials(
-    val name: String, val server: String, val username: String, val password: String
+    val name: String,
+    val server: String,
+    val username: String,
+    val password: String
 )
-data class XtreamCategory(val id: String, val name: String)
+
 data class XtreamEntry(
     val id: String,
     val name: String,
@@ -60,387 +76,753 @@ data class XtreamEntry(
     val kind: MediaKind,
     val season: String = ""
 )
-data class XtreamCatalog(
-    val liveCategories: List<XtreamCategory>,
-    val live: List<XtreamEntry>,
-    val movieCategories: List<XtreamCategory>,
-    val movies: List<XtreamEntry>,
-    val seriesCategories: List<XtreamCategory>,
-    val series: List<XtreamEntry>,
-    val checks: List<ApiCheck> = emptyList()
-)
-data class ApiCheck(
-    val action: String,
-    val status: String,
-    val count: Int,
-    val detail: String
-)
-data class LoadResult(
-    val success: Boolean,
-    val message: String,
-    val catalog: XtreamCatalog? = null
-)
 
 @Composable
 fun ShawnApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var saved by remember { mutableStateOf(PlaylistStore.load(context)) }
-    var playlistName by remember { mutableStateOf(saved?.name.orEmpty()) }
-    var server by remember { mutableStateOf(saved?.server.orEmpty()) }
-    var username by remember { mutableStateOf(saved?.username.orEmpty()) }
-    var password by remember { mutableStateOf(saved?.password.orEmpty()) }
-    var connected by remember { mutableStateOf(false) }
+    val repository = remember { CatalogRepository(context) }
+    val networkMonitor = remember { NetworkMonitor(context) }
+    val initialPlaylist = remember { repository.savedPlaylist() }
+
+    var saved by remember { mutableStateOf(initialPlaylist) }
+    val profileId = remember(saved) { saved?.let(repository::profileId) }
+    var connected by remember { mutableStateOf(initialPlaylist != null) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("Enter your Xtream Codes details to load your playlist.") }
-    var catalog by remember { mutableStateOf<XtreamCatalog?>(null) }
-    var activeSection by remember { mutableStateOf<String?>(null) }
-    var activeCategory by remember { mutableStateOf("all") }
+    var status by remember {
+        mutableStateOf(
+            if (initialPlaylist == null) "Enter your Xtream Codes details to connect."
+            else "Restoring your saved playlist…"
+        )
+    }
+    var destination by remember { mutableStateOf("HOME") }
+    var searchText by remember { mutableStateOf("") }
+    var committedSearch by remember { mutableStateOf("") }
+    var searchKind by remember { mutableStateOf<CatalogKind?>(null) }
+    var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var sortOrder by remember { mutableStateOf(CatalogSort.DEFAULT) }
+    var showSortMenu by remember { mutableStateOf(false) }
+    var showCategoryMenu by remember { mutableStateOf(false) }
+    var showSearchKindMenu by remember { mutableStateOf(false) }
     var selectedSeries by remember { mutableStateOf<XtreamEntry?>(null) }
     var episodes by remember { mutableStateOf<List<XtreamEntry>>(emptyList()) }
     var playing by remember { mutableStateOf<XtreamEntry?>(null) }
     var playUrl by remember { mutableStateOf<String?>(null) }
+    var lastOnline by remember { mutableStateOf(true) }
 
-    suspend fun loadAndConnect(credentials: PlaylistCredentials, save: Boolean) {
+    val online by networkMonitor.connectivity.collectAsStateWithLifecycle(initialValue = true)
+
+    val sectionStatesFlow = remember(profileId) {
+        if (profileId == null) flowOf(emptyList())
+        else repository.observeSectionStates(profileId)
+    }
+    val sectionStates by sectionStatesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val activeKind = when (destination) {
+        "LIVE TV" -> CatalogKind.LIVE
+        "MOVIES" -> CatalogKind.MOVIE
+        "TV SERIES" -> CatalogKind.SERIES
+        else -> null
+    }
+
+    val categoriesFlow = remember(profileId, activeKind) {
+        if (profileId == null || activeKind == null) flowOf(emptyList())
+        else repository.observeCategories(profileId, activeKind)
+    }
+    val categories by categoriesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    LaunchedEffect(searchText) {
+        delay(350)
+        committedSearch = searchText.trim()
+    }
+
+    suspend fun refreshAll(credentials: PlaylistCredentials) {
         busy = true
-        status = "Checking account and loading your content…"
-        val result = XtreamClient.loadPlaylist(credentials)
-        if (result.success && result.catalog != null) {
-            catalog = result.catalog
-            saved = credentials
-            if (save) {
-                try {
-                    PlaylistStore.save(context, credentials)
-                } catch (e: Exception) {
-                    status = "Content loaded, but playlist could not be saved securely: ${e.message}"
-                }
-            }
-            connected = true
-            activeSection = null
-            selectedSeries = null
-            playing = null
-            if (result.catalog.live.isEmpty() && result.catalog.movies.isEmpty() && result.catalog.series.isEmpty()) {
-                status = "Login accepted, but the provider returned no catalogue. Ask your provider to enable the player API/content for this account."
-            } else {
-                status = result.message
-            }
-        } else {
-            connected = false
-            status = result.message
+        status = "Refreshing Live TV, Movies and Series…"
+        val results = repository.refreshAll(credentials)
+        val successCount = results.count { it.success }
+        val failed = results.filterNot { it.success }
+        status = when {
+            failed.isEmpty() -> "Catalogue refresh complete. " +
+                results.joinToString(" • ") { "${it.kind.apiName}: ${it.itemCount}" }
+            successCount > 0 -> "Some sections loaded; other sections need attention. " +
+                failed.joinToString { "${it.kind.apiName}: ${it.message}" }
+            else -> "Catalogue refresh failed. " + failed.joinToString { "${it.kind.apiName}: ${it.message}" }
         }
         busy = false
     }
 
+    // Restore the encrypted playlist and only fetch missing sections on a cold start.
     LaunchedEffect(Unit) {
-        val restored = saved
-        if (restored != null) loadAndConnect(restored, save = false)
+        val credentials = saved
+        if (credentials != null) {
+            connected = true
+            val key = repository.profileId(credentials)
+            val missing = CatalogKind.entries.filterNot { repository.hasCatalog(key, it) }
+            if (missing.isNotEmpty() && online) {
+                busy = true
+                status = "Restoring your saved playlist and downloading missing sections…"
+                val results = repository.refreshAll(credentials)
+                val failed = results.filterNot { it.success }
+                status = if (failed.isEmpty()) {
+                    "Saved playlist restored. Content is ready."
+                } else {
+                    "Saved playlist restored. Some sections could not refresh: " +
+                        failed.joinToString { "${it.kind.apiName}: ${it.message}" }
+                }
+                busy = false
+            } else {
+                status = if (online) "Saved playlist restored from this device."
+                    else "Saved playlist is available offline. Waiting for network…"
+            }
+        }
     }
+
+    // If mobile data/Wi-Fi changes and returns, refresh sections without discarding the local catalogue.
+    LaunchedEffect(online) {
+        if (online && !lastOnline) {
+            val credentials = saved
+            if (credentials != null && !busy) {
+                refreshAll(credentials)
+            }
+        }
+        lastOnline = online
+    }
+
+    val itemFlow = remember(profileId, destination, committedSearch, searchKind, selectedCategory, sortOrder) {
+        if (profileId == null) {
+            flowOf(PagingData.empty<CatalogItemEntity>())
+        } else if (destination == "SEARCH") {
+            if (committedSearch.isBlank()) {
+                flowOf(PagingData.empty<CatalogItemEntity>())
+            } else {
+                repository.search(
+                    profileId = profileId,
+                    query = committedSearch,
+                    kind = searchKind,
+                    categoryId = null,
+                    sort = sortOrder
+                )
+            }
+        } else if (activeKind != null) {
+            repository.pageItems(profileId, activeKind, selectedCategory, sortOrder)
+        } else {
+            flowOf(PagingData.empty<CatalogItemEntity>())
+        }
+    }
+    val pagedItems = itemFlow.collectAsLazyPagingItems()
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Blue, onPrimary = Color.White, background = Night,
-            onBackground = TextPrimary, surface = Panel, onSurface = TextPrimary,
-            surfaceVariant = PanelRaised, onSurfaceVariant = Muted
+            primary = Blue,
+            onPrimary = Color.White,
+            background = Night,
+            onBackground = TextPrimary,
+            surface = Panel,
+            onSurface = TextPrimary,
+            surfaceVariant = PanelRaised,
+            onSurfaceVariant = Muted
         )
     ) {
-        Surface(Modifier.fillMaxSize(), color = Night, contentColor = TextPrimary) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Night,
+            contentColor = TextPrimary
+        ) {
             Column(
-                Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 16.dp).verticalScroll(rememberScrollState()),
-                horizontalAlignment = Alignment.CenterHorizontally
+                modifier = Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    if (connected) {
-                        Text("‹", color = TextPrimary, fontSize = 38.sp,
-                            modifier = Modifier.clickable {
-                                when {
-                                    playing != null -> { playing = null; playUrl = null }
-                                    selectedSeries != null -> selectedSeries = null
-                                    activeSection != null -> { activeSection = null; activeCategory = "all" }
-                                    else -> { connected = false }
-                                }
-                            }.padding(horizontal = 10.dp))
-                    } else Spacer(Modifier.width(24.dp))
-                    Spacer(Modifier.weight(1f))
-                    Text("SHAWN IPTV PLAYER", color = TextPrimary, fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                    Spacer(Modifier.weight(1f))
-                    Spacer(Modifier.width(24.dp))
-                }
+                AppHeader(
+                    title = "SHAWN IPTV PLAYER",
+                    showBack = playing != null || selectedSeries != null,
+                    onBack = {
+                        when {
+                            playing != null -> {
+                                playing = null
+                                playUrl = null
+                            }
+                            selectedSeries != null -> selectedSeries = null
+                        }
+                    }
+                )
 
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(14.dp))
 
                 when {
                     !connected -> LoginScreen(
-                        playlistName, { playlistName = it },
-                        server, { server = it },
-                        username, { username = it },
-                        password, { password = it },
-                        status, busy,
-                        onConnect = {
-                            val credentials = PlaylistCredentials(
-                                playlistName.trim().ifBlank { "My Playlist" },
-                                server.trim().trimEnd('/'), username.trim(), password
-                            )
-                            scope.launch { loadAndConnect(credentials, save = true) }
-                        },
-                        onDeleteSaved = {
-                            PlaylistStore.clear(context)
-                            saved = null
-                            playlistName = ""; server = ""; username = ""; password = ""
-                            status = "Saved playlist removed."
-                        },
-                        hasSaved = saved != null
+                        status = status,
+                        busy = busy,
+                        onConnect = { name, server, username, password ->
+                            scope.launch {
+                                busy = true
+                                status = "Checking account details…"
+                                val credentials = PlaylistCredentials(
+                                    name = name.trim().ifBlank { "My Playlist" },
+                                    server = server.trim().trimEnd('/'),
+                                    username = username.trim(),
+                                    password = password
+                                )
+                                val result = repository.authenticateAndSave(credentials)
+                                if (result.success) {
+                                    saved = credentials
+                                    connected = true
+                                    destination = "HOME"
+                                    status = "Account accepted. Loading your catalogue…"
+                                    refreshAll(credentials)
+                                } else {
+                                    status = result.message
+                                    busy = false
+                                }
+                            }
+                        }
                     )
+
                     playing != null && playUrl != null -> PlayerScreen(
-                        entry = playing!!, url = playUrl!!
+                        entry = playing!!,
+                        url = playUrl!!
                     )
+
                     selectedSeries != null -> SeriesEpisodesScreen(
                         series = selectedSeries!!,
                         episodes = episodes,
-                        onPlay = { ep ->
-                            playing = ep
-                            playUrl = XtreamClient.streamUrl(saved!!, ep)
+                        onPlay = { episode ->
+                            val credentials = saved
+                            if (credentials != null) {
+                                playing = episode
+                                playUrl = XtreamClient.streamUrl(credentials, episode)
+                            }
                         },
                         onBack = { selectedSeries = null }
                     )
-                    activeSection != null -> ContentScreen(
-                        section = activeSection!!,
-                        catalog = catalog!!,
-                        selectedCategory = activeCategory,
-                        onCategory = { activeCategory = it },
-                        onEntry = { entry ->
-                            if (entry.kind == MediaKind.SERIES) {
-                                busy = true
-                                status = "Loading episodes for ${entry.name}…"
-                                scope.launch {
-                                    episodes = XtreamClient.loadSeriesEpisodes(saved!!, entry.id)
-                                    selectedSeries = entry
-                                    busy = false
-                                    status = if (episodes.isEmpty()) "No episodes were returned for this series." else ""
-                                }
-                            } else {
-                                playing = entry
-                                playUrl = XtreamClient.streamUrl(saved!!, entry)
-                            }
-                        },
-                        busy = busy
-                    )
-                    else -> Dashboard(
-                        name = saved?.name ?: playlistName.ifBlank { "My Playlist" },
-                        catalog = catalog,
+
+                    destination == "HOME" -> HomeScreen(
+                        playlistName = saved?.name ?: "My Playlist",
+                        sectionStates = sectionStates,
                         status = status,
-                        onOpen = { section -> activeSection = section; activeCategory = "all" },
-                        onChangePlaylist = { connected = false },
+                        online = online,
+                        busy = busy,
+                        onOpenSection = { destination = it; selectedCategory = null },
+                        onRefreshAll = {
+                            val credentials = saved
+                            if (credentials != null && !busy) scope.launch { refreshAll(credentials) }
+                        },
+                        onChangePlaylist = { connected = false }
+                    )
+
+                    destination == "SEARCH" -> SearchScreen(
+                        query = searchText,
+                        onQuery = { searchText = it },
+                        selectedKind = searchKind,
+                        onKind = { searchKind = it },
+                        showKindMenu = showSearchKindMenu,
+                        onShowKindMenu = { showSearchKindMenu = it },
+                        sortOrder = sortOrder,
+                        showSortMenu = showSortMenu,
+                        onShowSortMenu = { showSortMenu = it },
+                        onSort = { sortOrder = it },
+                        items = pagedItems,
+                        busy = busy,
+                        onItem = { item ->
+                            openCatalogItem(
+                                item = item,
+                                credentials = saved,
+                                scope = scope,
+                                onPlay = { entry, url -> playing = entry; playUrl = url },
+                                onSeries = { series, list -> selectedSeries = series; episodes = list }
+                            )
+                        }
+                    )
+
+                    activeKind != null -> SectionScreen(
+                        kind = activeKind,
+                        categories = categories,
+                        selectedCategory = selectedCategory,
+                        onCategory = { selectedCategory = it },
+                        showCategoryMenu = showCategoryMenu,
+                        onShowCategoryMenu = { showCategoryMenu = it },
+                        sortOrder = sortOrder,
+                        showSortMenu = showSortMenu,
+                        onShowSortMenu = { showSortMenu = it },
+                        onSort = { sortOrder = it },
+                        items = pagedItems,
+                        busy = busy,
+                        sectionState = sectionStates.firstOrNull { it.kind == activeKind.apiName },
                         onRefresh = {
                             val credentials = saved
                             if (credentials != null && !busy) {
-                                scope.launch { loadAndConnect(credentials, save = false) }
+                                scope.launch {
+                                    busy = true
+                                    val result = repository.refreshSection(credentials, activeKind)
+                                    status = "${activeKind.apiName}: ${result.message}"
+                                    busy = false
+                                }
                             }
+                        },
+                        onItem = { item ->
+                            openCatalogItem(
+                                item = item,
+                                credentials = saved,
+                                scope = scope,
+                                onPlay = { entry, url -> playing = entry; playUrl = url },
+                                onSeries = { series, list -> selectedSeries = series; episodes = list }
+                            )
                         }
                     )
                 }
 
-                Spacer(Modifier.height(34.dp))
-                Text("SHAWN IPTV PLAYER  •  VERSION 1.1.0", color = Color(0xFF8FA3AF),
-                    fontSize = 10.sp, textAlign = TextAlign.Center)
-                Spacer(Modifier.height(12.dp))
+                if (connected && playing == null && selectedSeries == null) {
+                    Spacer(Modifier.height(8.dp))
+                    BottomNavigationBar(
+                        selected = destination,
+                        onSelect = {
+                            destination = it
+                            selectedCategory = null
+                            if (it != "SEARCH") searchText = ""
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "SHAWN IPTV PLAYER  •  VERSION 1.2.0",
+                    color = Color(0xFF8FA3AF),
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
+    }
+}
+
+private fun openCatalogItem(
+    item: CatalogItemEntity,
+    credentials: PlaylistCredentials?,
+    scope: kotlinx.coroutines.CoroutineScope,
+    onPlay: (XtreamEntry, String) -> Unit,
+    onSeries: (XtreamEntry, List<XtreamEntry>) -> Unit
+) {
+    val account = credentials ?: return
+    val kind = when (item.kind) {
+        "LIVE" -> MediaKind.LIVE
+        "MOVIE" -> MediaKind.MOVIE
+        "SERIES" -> MediaKind.SERIES
+        else -> return
+    }
+    val entry = XtreamEntry(
+        id = item.itemId,
+        name = item.name,
+        icon = item.iconUrl,
+        categoryId = item.categoryId,
+        extension = item.extension,
+        kind = kind
+    )
+    if (kind == MediaKind.SERIES) {
+        scope.launch {
+            val list = XtreamClient.loadSeriesEpisodes(account, item.itemId)
+            onSeries(entry, list)
+        }
+    } else {
+        onPlay(entry, XtreamClient.streamUrl(account, entry))
+    }
+}
+
+@Composable
+private fun AppHeader(title: String, showBack: Boolean, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        if (showBack) {
+            Text("‹", color = TextPrimary, fontSize = 34.sp,
+                modifier = Modifier.clickable(onClick = onBack).padding(horizontal = 8.dp))
+        } else {
+            Spacer(Modifier.width(22.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        Text(title, color = TextPrimary, fontSize = 18.sp,
+            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.weight(1f))
+        Spacer(Modifier.width(22.dp))
     }
 }
 
 @Composable
 private fun LoginScreen(
-    name: String, onName: (String) -> Unit,
-    server: String, onServer: (String) -> Unit,
-    username: String, onUsername: (String) -> Unit,
-    password: String, onPassword: (String) -> Unit,
-    status: String, busy: Boolean,
-    onConnect: () -> Unit,
-    onDeleteSaved: () -> Unit,
-    hasSaved: Boolean
+    status: String,
+    busy: Boolean,
+    onConnect: (String, String, String, String) -> Unit
 ) {
-    var selectedTab by remember { mutableStateOf("XTREAM CODES API") }
+    var playlistName by remember { mutableStateOf("") }
+    var server by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+
     Text("ADD A PLAYLIST", color = TextPrimary, fontSize = 21.sp,
         fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
+    Spacer(Modifier.height(20.dp))
+    FormField("Playlist Name", playlistName, { playlistName = it }, "My Playlist")
+    Spacer(Modifier.height(13.dp))
+    FormField("Server URL + Port", server, { server = it }, "http://server:8080")
+    Spacer(Modifier.height(13.dp))
+    FormField("Username", username, { username = it }, "Username")
+    Spacer(Modifier.height(13.dp))
+    FormField("Password", password, { password = it }, "Password", secret = true)
     Spacer(Modifier.height(22.dp))
-    Row(Modifier.fillMaxWidth().border(1.dp, Color(0xFF365463), RoundedCornerShape(10.dp))
-        .background(Panel, RoundedCornerShape(10.dp)).padding(5.dp)) {
-        listOf("ADD PLAYLIST", "XTREAM CODES API").forEach { tab ->
-            Box(Modifier.weight(1f).background(
-                if (selectedTab == tab) PanelRaised else Color.Transparent,
-                RoundedCornerShape(8.dp)).clickable { selectedTab = tab }.padding(13.dp),
-                contentAlignment = Alignment.Center) {
-                Text(tab, color = if (selectedTab == tab) TextPrimary else Muted,
-                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-            }
-        }
+    Button(
+        onClick = { onConnect(playlistName, server, username, password) },
+        enabled = !busy && server.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
+        modifier = Modifier.fillMaxWidth().height(52.dp),
+        colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)
+    ) {
+        Text(if (busy) "CONNECTING…" else "ADD A PLAYLIST", color = Color.White, fontWeight = FontWeight.Bold)
     }
-    Spacer(Modifier.height(22.dp))
-    FormField("Playlist Name", name, onName, "name")
     Spacer(Modifier.height(14.dp))
-    FormField("URL + Port", server, onServer, "http://server_domain:8080")
-    Spacer(Modifier.height(14.dp))
-    FormField("Username", username, onUsername, "Username")
-    Spacer(Modifier.height(14.dp))
-    FormField("Password", password, onPassword, "Password", secret = true)
-    Spacer(Modifier.height(26.dp))
-    Button(onClick = onConnect, enabled = !busy && server.isNotBlank() &&
-        username.isNotBlank() && password.isNotBlank(),
-        colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White),
-        modifier = Modifier.fillMaxWidth().height(52.dp)) {
-        Text(if (busy) "LOADING PLAYLIST…" else if (hasSaved) "CONNECT / REFRESH PLAYLIST" else "ADD A PLAYLIST",
-            color = Color.White, fontWeight = FontWeight.Bold)
-    }
-    if (hasSaved) {
-        Spacer(Modifier.height(8.dp))
-        TextButton(onClick = onDeleteSaved) { Text("REMOVE SAVED PLAYLIST", color = Muted) }
+    Text(status, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+    Spacer(Modifier.height(8.dp))
+    Text("Your playlist credentials are stored encrypted on this device.",
+        color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+}
+
+@Composable
+private fun HomeScreen(
+    playlistName: String,
+    sectionStates: List<CatalogSectionStateEntity>,
+    status: String,
+    online: Boolean,
+    busy: Boolean,
+    onOpenSection: (String) -> Unit,
+    onRefreshAll: () -> Unit,
+    onChangePlaylist: () -> Unit
+) {
+    Text("HOME", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(5.dp))
+    Text(playlistName, color = Muted, fontSize = 13.sp)
+    Spacer(Modifier.height(12.dp))
+    Row(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(if (online) "ONLINE" else "OFFLINE", color = if (online) Green else Warning,
+            fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.weight(1f))
+        Text(if (busy) "SYNCING…" else "LOCAL CATALOGUE", color = Muted, fontSize = 10.sp)
     }
     Spacer(Modifier.height(16.dp))
-    Text(status, color = if (status.startsWith("Connected")) Green else Muted,
-        fontSize = 12.sp, textAlign = TextAlign.Center)
-    Spacer(Modifier.height(8.dp))
-    Text("Playlist details are stored encrypted on this device.", color = Muted,
-        fontSize = 11.sp, textAlign = TextAlign.Center)
-}
-
-@Composable
-private fun Dashboard(
-    name: String, catalog: XtreamCatalog?, status: String,
-    onOpen: (String) -> Unit, onChangePlaylist: () -> Unit,
-    onRefresh: () -> Unit
-) {
-    Text("YOUR PLAYLIST", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Medium)
-    Spacer(Modifier.height(8.dp))
-    Text(name, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(10.dp))
-    Text("CONTENT LOADED", color = Green, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(18.dp))
-    DashboardTile("LIVE TV", catalog?.live?.size ?: 0, onClick = { onOpen("LIVE TV") })
-    DashboardTile("MOVIES", catalog?.movies?.size ?: 0, onClick = { onOpen("MOVIES") })
-    DashboardTile("TV SERIES", catalog?.series?.size ?: 0, onClick = { onOpen("TV SERIES") })
+    SectionSummaryTile("LIVE TV", sectionStates.firstOrNull { it.kind == "LIVE" }, onClick = { onOpenSection("LIVE TV") })
+    SectionSummaryTile("MOVIES", sectionStates.firstOrNull { it.kind == "MOVIE" }, onClick = { onOpenSection("MOVIES") })
+    SectionSummaryTile("TV SERIES", sectionStates.firstOrNull { it.kind == "SERIES" }, onClick = { onOpenSection("TV SERIES") })
     Spacer(Modifier.height(12.dp))
-    Text(status, color = Muted, fontSize = 12.sp)
-    Spacer(Modifier.height(14.dp))
-    Text("API BACKEND CHECK", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-    Spacer(Modifier.height(6.dp))
-    catalog?.checks?.forEach { check ->
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 3.dp)
-                .background(Panel, RoundedCornerShape(7.dp)).padding(10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(check.action.replace('_', ' ').uppercase(), color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                Text(check.detail, color = Muted, fontSize = 10.sp)
-            }
-            Text(
-                if (check.status == "OK") "OK · ${check.count}" else check.status,
-                color = if (check.status == "OK") Green else Color(0xFFFFB36B),
-                fontSize = 11.sp, fontWeight = FontWeight.Bold
-            )
-        }
-    }
-    Spacer(Modifier.height(8.dp))
-    OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
-        Text("REFRESH CONTENT", color = TextPrimary)
+    Button(onClick = onRefreshAll, enabled = online && !busy,
+        modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+        Text(if (busy) "REFRESHING…" else "REFRESH ALL CONTENT", color = Color.White)
     }
     OutlinedButton(onClick = onChangePlaylist, modifier = Modifier.fillMaxWidth()) {
-        Text("CHANGE / ADD PLAYLIST", color = TextPrimary)
+        Text("CHANGE PLAYLIST", color = TextPrimary)
     }
-}
-
-@Composable
-private fun DashboardTile(label: String, count: Int, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)
-        .background(Panel, RoundedCornerShape(11.dp)).clickable(onClick = onClick)
-        .padding(horizontal = 18.dp, vertical = 21.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
-        Spacer(Modifier.weight(1f))
-        Text(count.toString(), color = Green, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-        Spacer(Modifier.width(12.dp))
-        Text("›", color = Blue, fontSize = 26.sp)
-    }
-}
-
-@Composable
-private fun ContentScreen(
-    section: String, catalog: XtreamCatalog, selectedCategory: String,
-    onCategory: (String) -> Unit, onEntry: (XtreamEntry) -> Unit, busy: Boolean
-) {
-    val (categories, entries) = when (section) {
-        "LIVE TV" -> catalog.liveCategories to catalog.live
-        "MOVIES" -> catalog.movieCategories to catalog.movies
-        else -> catalog.seriesCategories to catalog.series
-    }
-    val filtered = if (selectedCategory == "all") entries else entries.filter { it.categoryId == selectedCategory }
-    Text(section, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(8.dp))
-    Text("${filtered.size} items", color = Muted, fontSize = 12.sp)
-    Spacer(Modifier.height(14.dp))
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        CategoryChip("ALL", selectedCategory == "all") { onCategory("all") }
-        categories.forEach { cat -> CategoryChip(cat.name, selectedCategory == cat.id) { onCategory(cat.id) } }
+    Text(status, color = Muted, fontSize = 12.sp)
+}
+
+@Composable
+private fun SectionSummaryTile(
+    title: String,
+    state: CatalogSectionStateEntity?,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 5.dp)
+            .background(Panel, RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 18.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
+            Text(state?.status ?: "Not loaded yet", color = Muted, fontSize = 10.sp)
+        }
+        Text(state?.itemCount?.toString() ?: "—", color = Green, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+        Spacer(Modifier.width(8.dp))
+        Text("›", color = Blue, fontSize = 24.sp)
     }
-    Spacer(Modifier.height(12.dp))
-    if (busy) {
-        CircularProgressIndicator(color = Blue)
-    } else if (filtered.isEmpty()) {
-        Text("No items in this category. Try ALL or refresh the playlist.",
-            color = Muted, fontSize = 14.sp)
-    } else {
-        filtered.take(500).forEach { item ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                .background(Panel, RoundedCornerShape(9.dp))
-                .clickable { onEntry(item) }
-                .padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(item.name, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                    if (item.categoryId.isNotBlank()) {
-                        Text(categories.firstOrNull { it.id == item.categoryId }?.name.orEmpty(),
-                            color = Muted, fontSize = 11.sp)
-                    }
+}
+
+@Composable
+private fun SectionScreen(
+    kind: CatalogKind,
+    categories: List<com.shawn.iptvplayer.data.local.CatalogCategoryEntity>,
+    selectedCategory: String?,
+    onCategory: (String?) -> Unit,
+    showCategoryMenu: Boolean,
+    onShowCategoryMenu: (Boolean) -> Unit,
+    sortOrder: CatalogSort,
+    showSortMenu: Boolean,
+    onShowSortMenu: (Boolean) -> Unit,
+    onSort: (CatalogSort) -> Unit,
+    items: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
+    busy: Boolean,
+    sectionState: CatalogSectionStateEntity?,
+    onRefresh: () -> Unit,
+    onItem: (CatalogItemEntity) -> Unit
+) {
+    val title = when (kind) {
+        CatalogKind.LIVE -> "LIVE TV"
+        CatalogKind.MOVIE -> "MOVIES"
+        CatalogKind.SERIES -> "TV SERIES"
+    }
+    Text(title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(8.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            TextButton(onClick = { onShowCategoryMenu(true) }) {
+                Text(categories.firstOrNull { it.categoryId == selectedCategory }?.name ?: "ALL CATEGORIES",
+                    color = TextPrimary, fontSize = 11.sp)
+            }
+            DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { onShowCategoryMenu(false) }) {
+                DropdownMenuItem(text = { Text("All categories") }, onClick = { onCategory(null); onShowCategoryMenu(false) })
+                categories.forEach { category ->
+                    DropdownMenuItem(text = { Text(category.name) }, onClick = {
+                        onCategory(category.categoryId); onShowCategoryMenu(false)
+                    })
                 }
-                Text(if (section == "LIVE TV") "▶" else "›", color = Blue, fontSize = 20.sp)
             }
         }
-        if (filtered.size > 500) Text("Showing first 500 items. Refine by category.", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.weight(1f))
+        Box {
+            TextButton(onClick = { onShowSortMenu(true) }) {
+                Text("SORT: ${sortOrder.label}", color = Blue, fontSize = 11.sp)
+            }
+            DropdownMenu(expanded = showSortMenu, onDismissRequest = { onShowSortMenu(false) }) {
+                CatalogSort.entries.forEach { sort ->
+                    DropdownMenuItem(text = { Text(sort.label) }, onClick = {
+                        onSort(sort); onShowSortMenu(false)
+                    })
+                }
+            }
+        }
+        TextButton(onClick = onRefresh, enabled = !busy) {
+            Text("↻", color = Blue, fontSize = 20.sp)
+        }
+    }
+    Text("${sectionState?.itemCount ?: 0} items in local catalogue",
+        color = Muted, fontSize = 11.sp)
+    Spacer(Modifier.height(8.dp))
+    PagingContentList(items = items, onItem = onItem, busy = busy, emptyText = "No content in this section yet.")
+}
+
+@Composable
+private fun SearchScreen(
+    query: String,
+    onQuery: (String) -> Unit,
+    selectedKind: CatalogKind?,
+    onKind: (CatalogKind?) -> Unit,
+    showKindMenu: Boolean,
+    onShowKindMenu: (Boolean) -> Unit,
+    sortOrder: CatalogSort,
+    showSortMenu: Boolean,
+    onShowSortMenu: (Boolean) -> Unit,
+    onSort: (CatalogSort) -> Unit,
+    items: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
+    busy: Boolean,
+    onItem: (CatalogItemEntity) -> Unit
+) {
+    Text("SEARCH", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+    Spacer(Modifier.height(10.dp))
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQuery,
+        modifier = Modifier.fillMaxWidth(),
+        singleLine = true,
+        placeholder = { Text("Search Live TV, Movies and Series", color = Muted) },
+        shape = RoundedCornerShape(10.dp),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFF46606D),
+            focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary,
+            cursorColor = Blue, focusedContainerColor = Panel, unfocusedContainerColor = Panel
+        )
+    )
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Box {
+            TextButton(onClick = { onShowKindMenu(true) }) {
+                Text(selectedKind?.apiName ?: "ALL TYPES", color = TextPrimary, fontSize = 11.sp)
+            }
+            DropdownMenu(expanded = showKindMenu, onDismissRequest = { onShowKindMenu(false) }) {
+                DropdownMenuItem(text = { Text("All types") }, onClick = { onKind(null); onShowKindMenu(false) })
+                CatalogKind.entries.forEach { kind ->
+                    DropdownMenuItem(text = { Text(kind.apiName) }, onClick = { onKind(kind); onShowKindMenu(false) })
+                }
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        Box {
+            TextButton(onClick = { onShowSortMenu(true) }) {
+                Text("SORT: ${sortOrder.label}", color = Blue, fontSize = 11.sp)
+            }
+            DropdownMenu(expanded = showSortMenu, onDismissRequest = { onShowSortMenu(false) }) {
+                CatalogSort.entries.forEach { sort ->
+                    DropdownMenuItem(text = { Text(sort.label) }, onClick = {
+                        onSort(sort); onShowSortMenu(false)
+                    })
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(6.dp))
+    if (query.isBlank()) {
+        Text("Search is indexed locally. Enter at least one character.",
+            color = Muted, fontSize = 12.sp)
+    } else {
+        PagingContentList(items = items, onItem = onItem, busy = busy, emptyText = "No matching content.")
     }
 }
 
 @Composable
-private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    Box(Modifier.background(if (selected) PanelRaised else Panel, RoundedCornerShape(50))
-        .border(1.dp, if (selected) Blue else Color(0xFF365463), RoundedCornerShape(50))
-        .clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp)) {
-        Text(label, color = if (selected) TextPrimary else Muted, fontSize = 12.sp)
+private fun PagingContentList(
+    items: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
+    onItem: (CatalogItemEntity) -> Unit,
+    busy: Boolean,
+    emptyText: String
+) {
+    when (val refresh = items.loadState.refresh) {
+        is LoadState.Error -> ErrorPanel(
+            message = refresh.error.message ?: "Could not load this section.",
+            onRetry = { items.retry() }
+        )
+        is LoadState.Loading -> {
+            Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(color = Blue)
+            }
+        }
+        else -> {
+            if (items.itemCount == 0 && !busy) {
+                Text(emptyText, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(18.dp))
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                items(items.itemCount) { index ->
+                    val item = items[index]
+                    if (item != null) CatalogRow(item = item, onClick = { onItem(item) })
+                }
+                if (items.loadState.append is LoadState.Loading) {
+                    item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Blue)
+                    } }
+                }
+                if (items.loadState.append is LoadState.Error) {
+                    item {
+                        ErrorPanel(
+                            message = items.loadState.append.endOfPaginationReached.toString(),
+                            onRetry = { items.retry() }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CatalogRow(item: CatalogItemEntity, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp))
+            .clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(item.name, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+            Text(
+                "${item.kind} • ${item.categoryName.ifBlank { "Uncategorised" }}",
+                color = Muted, fontSize = 10.sp
+            )
+        }
+        if (item.isHd) {
+            Text("HD", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(end = 8.dp))
+        }
+        Text("›", color = Blue, fontSize = 22.sp)
+    }
+}
+
+@Composable
+private fun ErrorPanel(message: String, onRetry: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text("Unable to load content", color = TextPrimary, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text(message, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+        TextButton(onClick = onRetry) { Text("RETRY", color = Blue) }
+    }
+}
+
+@Composable
+private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
+    val destinations = listOf("HOME", "LIVE TV", "MOVIES", "TV SERIES", "SEARCH")
+    Row(
+        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        destinations.forEach { destination ->
+            Column(
+                Modifier.weight(1f)
+                    .background(if (selected == destination) PanelRaised else Color.Transparent, RoundedCornerShape(9.dp))
+                    .clickable { onSelect(destination) }.padding(vertical = 9.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    when (destination) {
+                        "HOME" -> "⌂"
+                        "LIVE TV" -> "▣"
+                        "MOVIES" -> "▤"
+                        "TV SERIES" -> "▥"
+                        else -> "⌕"
+                    },
+                    color = if (selected == destination) Blue else Muted, fontSize = 17.sp
+                )
+                Text(
+                    when (destination) {
+                        "LIVE TV" -> "LIVE"
+                        "TV SERIES" -> "SERIES"
+                        else -> destination
+                    },
+                    color = if (selected == destination) TextPrimary else Muted, fontSize = 8.sp
+                )
+            }
+        }
     }
 }
 
 @Composable
 private fun SeriesEpisodesScreen(
-    series: XtreamEntry, episodes: List<XtreamEntry>,
-    onPlay: (XtreamEntry) -> Unit, onBack: () -> Unit
+    series: XtreamEntry,
+    episodes: List<XtreamEntry>,
+    onPlay: (XtreamEntry) -> Unit,
+    onBack: () -> Unit
 ) {
     Text(series.name, color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(10.dp))
+    Spacer(Modifier.height(8.dp))
     Text("${episodes.size} episodes", color = Muted, fontSize = 12.sp)
     if (episodes.isEmpty()) {
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(18.dp))
         Text("No episode list was returned by the provider.", color = Muted)
         TextButton(onClick = onBack) { Text("BACK TO SERIES", color = Blue) }
     } else {
-        episodes.forEach { episode ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                .background(Panel, RoundedCornerShape(9.dp)).clickable { onPlay(episode) }
-                .padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(episode.name, color = TextPrimary, fontSize = 14.sp)
-                    Text("Season ${episode.season}", color = Muted, fontSize = 11.sp)
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            items(episodes) { episode ->
+                Row(
+                    Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp))
+                        .clickable { onPlay(episode) }.padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(episode.name, color = TextPrimary, fontSize = 14.sp)
+                        Text("Season ${episode.season}", color = Muted, fontSize = 11.sp)
+                    }
+                    Text("▶", color = Blue)
                 }
-                Text("▶", color = Blue)
             }
         }
     }
@@ -460,27 +842,38 @@ private fun PlayerScreen(entry: XtreamEntry, url: String) {
     Text(entry.name, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(12.dp))
     AndroidView(
-        factory = { ctx -> PlayerView(ctx).apply { this.player = player; useController = true } },
-        modifier = Modifier.fillMaxWidth().height(230.dp).background(Color.Black)
+        factory = { ctx ->
+            PlayerView(ctx).apply {
+                player = this@apply.let { player }
+                useController = true
+            }
+        },
+        modifier = Modifier.fillMaxWidth().height(250.dp).background(Color.Black)
     )
     Spacer(Modifier.height(12.dp))
-    Text("If playback fails, the provider may require a different stream format or may not allow this device/session.",
+    Text("Playback uses Media3 in this phase. VLC engine and advanced controls are scheduled for Phase C.",
         color = Muted, fontSize = 12.sp)
 }
 
 @Composable
 private fun FormField(
-    label: String, value: String, onValue: (String) -> Unit, hint: String,
-    modifier: Modifier = Modifier, secret: Boolean = false
+    label: String,
+    value: String,
+    onValue: (String) -> Unit,
+    hint: String,
+    secret: Boolean = false
 ) {
-    Column(modifier) {
+    Column {
         Text(label, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(7.dp))
         OutlinedTextField(
-            value = value, onValueChange = onValue, singleLine = true,
+            value = value,
+            onValueChange = onValue,
+            singleLine = true,
             placeholder = { Text(hint, color = Muted, fontSize = 14.sp) },
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = if (label == "URL + Port") KeyboardOptions(keyboardType = KeyboardType.Uri) else KeyboardOptions.Default,
+            keyboardOptions = if (label.startsWith("Server")) KeyboardOptions(keyboardType = KeyboardType.Uri)
+                else KeyboardOptions.Default,
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(7.dp),
             colors = OutlinedTextFieldDefaults.colors(
