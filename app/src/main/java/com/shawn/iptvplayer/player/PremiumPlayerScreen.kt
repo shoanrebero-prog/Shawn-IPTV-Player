@@ -9,15 +9,14 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Rational
-import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -68,7 +67,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,10 +110,8 @@ interface ShawnPlayerController {
 fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
     val context = LocalContext.current
     val preferences = remember { PlayerEnginePreferences(context) }
-    val startingEngine = remember { preferences.preferredEngine() }
-
-    var preferredEngine by remember { mutableStateOf(startingEngine) }
-    var activeEngine by remember(url) { mutableStateOf(startingEngine) }
+    var preferredEngine by remember { mutableStateOf(preferences.preferredEngine()) }
+    var activeEngine by remember(url, preferredEngine) { mutableStateOf(preferredEngine) }
     var controller by remember(url) { mutableStateOf<ShawnPlayerController?>(null) }
     var isPlaying by remember(url) { mutableStateOf(false) }
     var positionMs by remember(url) { mutableStateOf(0L) }
@@ -131,8 +127,6 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
     var playerError by remember(url) { mutableStateOf("") }
     var statusMessage by remember(url) { mutableStateOf("Preparing stream…") }
 
-    val density = LocalDensity.current
-    val videoWidthPx = with(density) { 360.dp.toPx() }
 
     fun chooseEngine(engine: PlayerEngine) {
         preferredEngine = engine
