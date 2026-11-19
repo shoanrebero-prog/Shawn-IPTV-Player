@@ -66,7 +66,14 @@ data class XtreamCatalog(
     val movieCategories: List<XtreamCategory>,
     val movies: List<XtreamEntry>,
     val seriesCategories: List<XtreamCategory>,
-    val series: List<XtreamEntry>
+    val series: List<XtreamEntry>,
+    val checks: List<ApiCheck> = emptyList()
+)
+data class ApiCheck(
+    val action: String,
+    val status: String,
+    val count: Int,
+    val detail: String
 )
 data class LoadResult(
     val success: Boolean,
@@ -223,7 +230,13 @@ fun ShawnApp() {
                         catalog = catalog,
                         status = status,
                         onOpen = { section -> activeSection = section; activeCategory = "all" },
-                        onChangePlaylist = { connected = false }
+                        onChangePlaylist = { connected = false },
+                        onRefresh = {
+                            val credentials = saved
+                            if (credentials != null && !busy) {
+                                scope.launch { loadAndConnect(credentials, save = false) }
+                            }
+                        }
                     )
                 }
 
@@ -294,7 +307,8 @@ private fun LoginScreen(
 @Composable
 private fun Dashboard(
     name: String, catalog: XtreamCatalog?, status: String,
-    onOpen: (String) -> Unit, onChangePlaylist: () -> Unit
+    onOpen: (String) -> Unit, onChangePlaylist: () -> Unit,
+    onRefresh: () -> Unit
 ) {
     Text("YOUR PLAYLIST", color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Medium)
     Spacer(Modifier.height(8.dp))
@@ -307,7 +321,30 @@ private fun Dashboard(
     DashboardTile("TV SERIES", catalog?.series?.size ?: 0, onClick = { onOpen("TV SERIES") })
     Spacer(Modifier.height(12.dp))
     Text(status, color = Muted, fontSize = 12.sp)
-    Spacer(Modifier.height(12.dp))
+    Spacer(Modifier.height(14.dp))
+    Text("API BACKEND CHECK", color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+    Spacer(Modifier.height(6.dp))
+    catalog?.checks?.forEach { check ->
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                .background(Panel, RoundedCornerShape(7.dp)).padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(check.action.replace('_', ' ').uppercase(), color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(check.detail, color = Muted, fontSize = 10.sp)
+            }
+            Text(
+                if (check.status == "OK") "OK · ${check.count}" else check.status,
+                color = if (check.status == "OK") Green else Color(0xFFFFB36B),
+                fontSize = 11.sp, fontWeight = FontWeight.Bold
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(onClick = onRefresh, modifier = Modifier.fillMaxWidth()) {
+        Text("REFRESH CONTENT", color = TextPrimary)
+    }
     OutlinedButton(onClick = onChangePlaylist, modifier = Modifier.fillMaxWidth()) {
         Text("CHANGE / ADD PLAYLIST", color = TextPrimary)
     }
