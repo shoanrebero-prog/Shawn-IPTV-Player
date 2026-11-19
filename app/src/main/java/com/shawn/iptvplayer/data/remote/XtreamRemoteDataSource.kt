@@ -66,20 +66,22 @@ class XtreamRemoteDataSource {
         )
         .build()
 
-    private val fallbackDns = Dns { hostname ->
-        try {
-            Dns.SYSTEM.lookup(hostname)
-        } catch (systemError: UnknownHostException) {
-            var lastError: UnknownHostException = systemError
-            for (resolver in listOf(cloudflareDns, googleDns)) {
-                try {
-                    val addresses = resolver.lookup(hostname)
-                    if (addresses.isNotEmpty()) return@Dns addresses
-                } catch (fallbackError: Exception) {
-                    if (fallbackError is UnknownHostException) lastError = fallbackError
+    private val fallbackDns = object : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            try {
+                return Dns.SYSTEM.lookup(hostname)
+            } catch (systemError: UnknownHostException) {
+                var lastError: UnknownHostException = systemError
+                for (resolver in listOf(cloudflareDns, googleDns)) {
+                    try {
+                        val addresses = resolver.lookup(hostname)
+                        if (addresses.isNotEmpty()) return addresses
+                    } catch (fallbackError: Exception) {
+                        if (fallbackError is UnknownHostException) lastError = fallbackError
+                    }
                 }
+                throw lastError
             }
-            throw lastError
         }
     }
 
