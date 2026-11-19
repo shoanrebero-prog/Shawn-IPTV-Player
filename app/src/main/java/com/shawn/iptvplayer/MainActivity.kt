@@ -20,21 +20,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
 
 private val Night = Color(0xFF06131B)
-private val Panel = Color(0xFF0B202B)
+private val Panel = Color(0xFF102A36)
+private val PanelRaised = Color(0xFF163B4D)
 private val Blue = Color(0xFF168CFF)
-private val Muted = Color(0xFF9BAAB5)
+private val TextPrimary = Color(0xFFF4F8FB)
+private val Muted = Color(0xFFB4C2CC)
+private val Green = Color(0xFF69D69A)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent {
-            ShawnApp()
-        }
+        setContent { ShawnApp() }
     }
 }
 
@@ -55,21 +57,25 @@ fun ShawnApp() {
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = Blue,
+            onPrimary = Color.White,
             background = Night,
+            onBackground = TextPrimary,
             surface = Panel,
-            onBackground = Color.White,
-            onSurface = Color.White
+            onSurface = TextPrimary,
+            surfaceVariant = PanelRaised,
+            onSurfaceVariant = Muted
         )
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Night)
+        // Surface provides a white default content colour to every Text on the dark screen.
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Night,
+            contentColor = TextPrimary
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 22.dp)
+                    .padding(horizontal = 24.dp, vertical = 18.dp)
                     .verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
@@ -77,20 +83,26 @@ fun ShawnApp() {
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "‹",
-                        color = Color.White,
-                        fontSize = 38.sp,
-                        modifier = Modifier
-                            .clickable { connected = false }
-                            .padding(horizontal = 10.dp)
-                    )
+                    if (connected) {
+                        Text(
+                            text = "‹",
+                            color = TextPrimary,
+                            fontSize = 38.sp,
+                            modifier = Modifier
+                                .clickable { connected = false }
+                                .padding(horizontal = 10.dp)
+                        )
+                    } else {
+                        Spacer(Modifier.width(24.dp))
+                    }
                     Spacer(Modifier.weight(1f))
                     Text(
                         text = "SHAWN IPTV PLAYER",
+                        color = TextPrimary,
                         fontSize = 19.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.5.sp
+                        letterSpacing = 1.5.sp,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.weight(1f))
                     Spacer(Modifier.width(24.dp))
@@ -99,43 +111,45 @@ fun ShawnApp() {
                 Spacer(Modifier.height(30.dp))
                 Text(
                     text = if (connected) "YOUR PLAYLIST" else "ADD A PLAYLIST",
+                    color = TextPrimary,
                     fontSize = 21.sp,
                     fontWeight = FontWeight.Medium,
                     letterSpacing = 1.sp
                 )
                 Spacer(Modifier.height(22.dp))
 
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .widthIn(max = 720.dp)
-                        .border(1.dp, Color(0xFF29414E), RoundedCornerShape(10.dp))
-                        .background(Panel, RoundedCornerShape(10.dp))
-                        .padding(5.dp)
-                ) {
-                    listOf("ADD PLAYLIST", "XTREAM CODES API").forEach { tab ->
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .background(
-                                    if (selectedTab == tab) Color(0xFF18394B) else Color.Transparent,
-                                    RoundedCornerShape(8.dp)
+                if (!connected) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 720.dp)
+                            .border(1.dp, Color(0xFF365463), RoundedCornerShape(10.dp))
+                            .background(Panel, RoundedCornerShape(10.dp))
+                            .padding(5.dp)
+                    ) {
+                        listOf("ADD PLAYLIST", "XTREAM CODES API").forEach { tab ->
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        if (selectedTab == tab) PanelRaised else Color.Transparent,
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable { selectedTab = tab }
+                                    .padding(13.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = tab,
+                                    color = if (selectedTab == tab) TextPrimary else Muted,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
-                                .clickable { selectedTab = tab }
-                                .padding(12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = tab,
-                                color = if (selectedTab == tab) Color.White else Muted,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            }
                         }
                     }
+                    Spacer(Modifier.height(26.dp))
                 }
-
-                Spacer(Modifier.height(26.dp))
 
                 if (!connected) {
                     Column(
@@ -143,43 +157,30 @@ fun ShawnApp() {
                             .widthIn(max = 720.dp)
                             .fillMaxWidth()
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            FormField(
-                                label = "Playlist Name",
-                                value = playlistName,
-                                onValue = { playlistName = it },
-                                hint = "name",
-                                modifier = Modifier.weight(1f)
-                            )
-                            FormField(
-                                label = "URL + Port",
-                                value = server,
-                                onValue = { server = it },
-                                hint = "http://server_domain:8080",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Spacer(Modifier.height(18.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            FormField(
-                                label = "Username",
-                                value = username,
-                                onValue = { username = it },
-                                hint = "Username",
-                                modifier = Modifier.weight(1f)
-                            )
-                            FormField(
-                                label = "Password",
-                                value = password,
-                                onValue = { password = it },
-                                hint = "Password",
-                                modifier = Modifier.weight(1f),
-                                secret = true
-                            )
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            if (maxWidth < 600.dp) {
+                                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                                    FormField("Playlist Name", playlistName, { playlistName = it }, "name")
+                                    FormField("URL + Port", server, { server = it }, "http://server_domain:8080")
+                                    FormField("Username", username, { username = it }, "Username")
+                                    FormField("Password", password, { password = it }, "Password", secret = true)
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        FormField("Playlist Name", playlistName, { playlistName = it }, "name", Modifier.weight(1f))
+                                        FormField("URL + Port", server, { server = it }, "http://server_domain:8080", Modifier.weight(1f))
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                                        FormField("Username", username, { username = it }, "Username", Modifier.weight(1f))
+                                        FormField("Password", password, { password = it }, "Password", Modifier.weight(1f), true)
+                                    }
+                                }
+                            }
                         }
                     }
 
-                    Spacer(Modifier.height(30.dp))
+                    Spacer(Modifier.height(28.dp))
                     Button(
                         onClick = {
                             scope.launch {
@@ -189,17 +190,19 @@ fun ShawnApp() {
                                 busy = false
                             }
                         },
-                        enabled = !busy &&
-                            server.isNotBlank() &&
-                            username.isNotBlank() &&
-                            password.isNotBlank(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Blue),
+                        enabled = !busy && server.isNotBlank() &&
+                            username.isNotBlank() && password.isNotBlank(),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Blue,
+                            contentColor = Color.White
+                        ),
                         modifier = Modifier
                             .widthIn(min = 220.dp)
                             .height(50.dp)
                     ) {
                         Text(
                             text = if (busy) "CONNECTING…" else "ADD A PLAYLIST",
+                            color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -207,14 +210,16 @@ fun ShawnApp() {
                     Spacer(Modifier.height(18.dp))
                     Text(
                         text = status,
-                        color = if (connected) Color(0xFF69D69A) else Muted,
-                        fontSize = 13.sp
+                        color = if (connected) Green else Muted,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(8.dp))
                     Text(
                         text = "Use only an IPTV service and content you are authorized to access.",
                         color = Muted,
-                        fontSize = 11.sp
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center
                     )
                 } else {
                     Column(
@@ -224,10 +229,11 @@ fun ShawnApp() {
                     ) {
                         Text(
                             text = playlistName.ifBlank { "My Playlist" },
+                            color = TextPrimary,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Spacer(Modifier.height(16.dp))
+                        Spacer(Modifier.height(18.dp))
                         listOf(
                             "LIVE TV",
                             "MOVIES",
@@ -240,29 +246,40 @@ fun ShawnApp() {
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 5.dp)
-                                    .background(Panel, RoundedCornerShape(9.dp))
+                                    .background(Panel, RoundedCornerShape(11.dp))
                                     .clickable {
                                         status = "$item module is planned for the next build."
                                     }
-                                    .padding(18.dp),
+                                    .padding(horizontal = 18.dp, vertical = 22.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(text = item, fontWeight = FontWeight.SemiBold)
+                                Text(
+                                    text = item,
+                                    color = TextPrimary,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 16.sp
+                                )
                                 Spacer(Modifier.weight(1f))
-                                Text(text = "›", color = Blue, fontSize = 24.sp)
+                                Text(text = "›", color = Blue, fontSize = 26.sp)
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Text(text = status, color = Muted, fontSize = 12.sp)
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            text = status,
+                            color = Muted,
+                            fontSize = 12.sp
+                        )
                     }
                 }
 
-                Spacer(Modifier.height(40.dp))
+                Spacer(Modifier.height(42.dp))
                 Text(
-                    text = "SHAWN IPTV PLAYER  •  VERSION 1.0.0",
-                    color = Color(0xFF607581),
-                    fontSize = 10.sp
+                    text = "SHAWN IPTV PLAYER  •  VERSION 1.0.1",
+                    color = Color(0xFF8FA3AF),
+                    fontSize = 10.sp,
+                    textAlign = TextAlign.Center
                 )
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
@@ -278,13 +295,20 @@ private fun FormField(
     secret: Boolean = false
 ) {
     Column(modifier = modifier) {
-        Text(label, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = label,
+            color = TextPrimary,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Medium
+        )
         Spacer(Modifier.height(8.dp))
         OutlinedTextField(
             value = value,
             onValueChange = onValue,
             singleLine = true,
-            placeholder = { Text(hint, color = Muted, fontSize = 14.sp) },
+            placeholder = {
+                Text(hint, color = Muted, fontSize = 14.sp)
+            },
             visualTransformation = if (secret) {
                 PasswordVisualTransformation()
             } else {
@@ -299,11 +323,11 @@ private fun FormField(
             shape = RoundedCornerShape(7.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Blue,
-                unfocusedBorderColor = Color(0xFF334A56),
-                focusedContainerColor = Color(0xFF26343B),
-                unfocusedContainerColor = Color(0xFF26343B),
-                focusedTextColor = Color.White,
-                unfocusedTextColor = Color.White,
+                unfocusedBorderColor = Color(0xFF46606D),
+                focusedContainerColor = Color(0xFF1C303A),
+                unfocusedContainerColor = Color(0xFF1C303A),
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary,
                 cursorColor = Blue
             )
         )
