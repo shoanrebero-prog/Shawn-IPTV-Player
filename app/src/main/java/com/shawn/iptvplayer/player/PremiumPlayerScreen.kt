@@ -12,6 +12,7 @@ import android.util.Rational
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ColumnScope
@@ -64,6 +65,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -126,6 +128,7 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
     var aspectMenu by remember { mutableStateOf(false) }
     var playerError by remember(url) { mutableStateOf("") }
     var statusMessage by remember(url) { mutableStateOf("Preparing stream…") }
+    var videoZoom by remember(url) { mutableStateOf(1f) }
 
 
     fun chooseEngine(engine: PlayerEngine) {
@@ -184,8 +187,20 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
                 .aspectRatio(16f / 9f)
                 .clip(RoundedCornerShape(16.dp))
                 .background(Color.Black)
-                .pointerInput(controller, positionMs, durationMs) {
+                .pointerInput(controller, positionMs, durationMs, speed) {
+                    var boostedSpeedForHold = false
                     detectTapGestures(
+                        onPress = {
+                            try {
+                                awaitRelease()
+                            } finally {
+                                if (boostedSpeedForHold) {
+                                    boostedSpeedForHold = false
+                                    controller?.setSpeed(speed)
+                                    statusMessage = "Playback speed restored to ${speed}×"
+                                }
+                            }
+                        },
                         onDoubleTap = { offset ->
                             val target = if (offset.x < size.width / 2f) {
                                 positionMs - 10_000L
@@ -195,9 +210,9 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
                             controller?.seekTo(target.coerceAtLeast(0L).coerceAtMost(if (durationMs > 0) durationMs else Long.MAX_VALUE))
                         },
                         onLongPress = {
+                            boostedSpeedForHold = true
                             controller?.setSpeed(2f)
-                            speed = 2f
-                            statusMessage = "2× speed"
+                            statusMessage = "2× speed while holding"
                         }
                     )
                 }
@@ -228,6 +243,11 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
                             }
                         }
                     )
+                }
+                .pointerInput(url) {
+                    detectTransformGestures { _, _, zoomChange, _ ->
+                        videoZoom = (videoZoom * zoomChange).coerceIn(1f, 2.5f)
+                    }
                 },
             contentAlignment = Alignment.Center
         ) {
@@ -236,6 +256,7 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
                     PlayerEngine.VLC -> VlcPlayerSurface(
                         url = url,
                         aspectRatio = aspectRatio,
+                        videoZoom = videoZoom,
                         onControllerReady = { controller = it },
                         onProgress = { position, duration, playing ->
                             positionMs = position
@@ -467,6 +488,7 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
 private fun VlcPlayerSurface(
     url: String,
     aspectRatio: String,
+    videoZoom: Float,
     onControllerReady: (ShawnPlayerController?) -> Unit,
     onProgress: (Long, Long, Boolean) -> Unit,
     onTracks: (List<PlayerTrackOption>, List<PlayerTrackOption>) -> Unit,
@@ -544,7 +566,10 @@ private fun VlcPlayerSurface(
                 mediaPlayer.attachViews(this, null, true, false)
             }
         },
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize().graphicsLayer {
+            scaleX = videoZoom
+            scaleY = videoZoom
+        }
     )
 
     LaunchedEffect(url, softwareRetry) {
@@ -602,6 +627,7 @@ private fun onTracksFromVlc(
 private fun Media3PlayerSurface(
     url: String,
     aspectRatio: String,
+    videoZoom: Float,
     onControllerReady: (ShawnPlayerController?) -> Unit,
     onProgress: (Long, Long, Boolean) -> Unit,
     onTracks: (List<PlayerTrackOption>, List<PlayerTrackOption>) -> Unit,
@@ -679,7 +705,10 @@ private fun Media3PlayerSurface(
             view.player = exoPlayer
             view.resizeMode = media3ResizeMode(aspectRatio)
         },
-        modifier = Modifier.fillMaxSize()
+        modifier = Modifier.fillMaxSize().graphicsLayer {
+            scaleX = videoZoom
+            scaleY = videoZoom
+        }
     )
 
     LaunchedEffect(exoPlayer) {
