@@ -130,6 +130,9 @@ fun ShawnApp() {
     var destination by remember { mutableStateOf("HOME") }
     var searchText by remember { mutableStateOf("") }
     var committedSearch by remember { mutableStateOf("") }
+    var categorySearchText by remember { mutableStateOf("") }
+    var channelSearchText by remember { mutableStateOf("") }
+    var committedChannelSearch by remember { mutableStateOf("") }
     var searchKind by remember { mutableStateOf<CatalogKind?>(null) }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var sortOrder by remember { mutableStateOf(CatalogSort.DEFAULT) }
@@ -166,6 +169,10 @@ fun ShawnApp() {
     LaunchedEffect(searchText) {
         delay(350)
         committedSearch = searchText.trim()
+    }
+    LaunchedEffect(channelSearchText) {
+        delay(300)
+        committedChannelSearch = channelSearchText.trim()
     }
 
     suspend fun refreshAll(credentials: PlaylistCredentials) {
@@ -221,26 +228,16 @@ fun ShawnApp() {
         lastOnline = online
     }
 
-    val itemFlow = remember(profileId, destination, committedSearch, searchKind, selectedCategory, sortOrder) {
+    val itemFlow = remember(profileId, destination, committedSearch, searchKind, selectedCategory, committedChannelSearch, sortOrder) {
         if (profileId == null) {
             flowOf(PagingData.empty<CatalogItemEntity>())
         } else if (destination == "SEARCH") {
-            if (committedSearch.isBlank()) {
-                flowOf(PagingData.empty<CatalogItemEntity>())
-            } else {
-                repository.search(
-                    profileId = profileId,
-                    query = committedSearch,
-                    kind = searchKind,
-                    categoryId = null,
-                    sort = sortOrder
-                )
-            }
-        } else if (activeKind != null) {
-            repository.pageItems(profileId, activeKind, selectedCategory, sortOrder)
-        } else {
-            flowOf(PagingData.empty<CatalogItemEntity>())
-        }
+            if (committedSearch.isBlank()) flowOf(PagingData.empty<CatalogItemEntity>())
+            else repository.search(profileId, committedSearch, searchKind, null, sortOrder)
+        } else if (activeKind != null && selectedCategory != null) {
+            if (committedChannelSearch.isBlank()) repository.pageItems(profileId, activeKind, selectedCategory, sortOrder)
+            else repository.search(profileId, committedChannelSearch, activeKind, selectedCategory, sortOrder)
+        } else flowOf(PagingData.empty<CatalogItemEntity>())
     }
     val pagedItems = itemFlow.collectAsLazyPagingItems()
 
@@ -362,7 +359,11 @@ fun ShawnApp() {
                         kind = activeKind,
                         categories = categories,
                         selectedCategory = selectedCategory,
-                        onCategory = { selectedCategory = it },
+                        onCategory = { selectedCategory = it; channelSearchText = "" },
+                        categorySearch = categorySearchText,
+                        onCategorySearch = { categorySearchText = it },
+                        channelSearch = channelSearchText,
+                        onChannelSearch = { channelSearchText = it },
                         showCategoryMenu = showCategoryMenu,
                         onShowCategoryMenu = { showCategoryMenu = it },
                         sortOrder = sortOrder,
@@ -655,6 +656,10 @@ private fun ColumnScope.SectionScreen(
     categories: List<com.shawn.iptvplayer.data.local.CatalogCategoryEntity>,
     selectedCategory: String?,
     onCategory: (String?) -> Unit,
+    categorySearch: String,
+    onCategorySearch: (String) -> Unit,
+    channelSearch: String,
+    onChannelSearch: (String) -> Unit,
     showCategoryMenu: Boolean,
     onShowCategoryMenu: (Boolean) -> Unit,
     sortOrder: CatalogSort,
@@ -672,58 +677,111 @@ private fun ColumnScope.SectionScreen(
         CatalogKind.MOVIE -> "MOVIES"
         CatalogKind.SERIES -> "TV SERIES"
     }
+    val selected = categories.firstOrNull { it.categoryId == selectedCategory }
     Text(title, color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
     Spacer(Modifier.height(8.dp))
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box {
-            TextButton(onClick = { onShowCategoryMenu(true) }) {
-                Icon(Icons.Outlined.FilterList, contentDescription = null, tint = Blue)
-                Spacer(Modifier.width(4.dp))
-                Text(categories.firstOrNull { it.categoryId == selectedCategory }?.name ?: "ALL CATEGORIES",
-                    color = TextPrimary, fontSize = 11.sp)
+    if (selectedCategory == null) {
+        Text("SELECT A CATEGORY", color = Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(
+            value = categorySearch,
+            onValueChange = onCategorySearch,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Muted) },
+            placeholder = { Text("Search categories (e.g. Kannada, FIFA, Cricket)", color = Muted) },
+            shape = RoundedCornerShape(10.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFF46606D),
+                focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary,
+                cursorColor = Blue, focusedContainerColor = Panel, unfocusedContainerColor = Panel
+            )
+        )
+        Spacer(Modifier.height(8.dp))
+        val filteredCategories = categories.filter { it.name.contains(categorySearch.trim(), ignoreCase = true) }
+        if (filteredCategories.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Text(if (categories.isEmpty()) "No categories are available." else "No matching categories.", color = Muted)
             }
-            DropdownMenu(expanded = showCategoryMenu, onDismissRequest = { onShowCategoryMenu(false) }) {
-                DropdownMenuItem(text = { Text("All categories") }, onClick = { onCategory(null); onShowCategoryMenu(false) })
-                categories.forEach { category ->
-                    DropdownMenuItem(text = { Text(category.name) }, onClick = {
-                        onCategory(category.categoryId); onShowCategoryMenu(false)
-                    })
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                items(filteredCategories, key = { it.categoryId }) { category ->
+                    Card(
+                        onClick = { onCategory(category.categoryId) },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(13.dp),
+                        colors = CardDefaults.cardColors(containerColor = Panel)
+                    ) {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Outlined.Folder, contentDescription = null, tint = Blue)
+                            Spacer(Modifier.width(12.dp))
+                            Text(category.name, color = TextPrimary, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            Icon(Icons.Outlined.ArrowForward, contentDescription = "Open category", tint = Muted)
+                        }
+                    }
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
-        Box {
-            TextButton(onClick = { onShowSortMenu(true) }) {
-                Icon(Icons.Outlined.Sort, contentDescription = null, tint = Blue)
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onCategory(null); onChannelSearch("") }) {
+                Icon(Icons.Outlined.ArrowBack, contentDescription = null, tint = Blue)
                 Spacer(Modifier.width(4.dp))
-                Text(sortOrder.label, color = Blue, fontSize = 11.sp)
+                Text("CATEGORIES", color = Blue, fontSize = 11.sp)
             }
-            DropdownMenu(expanded = showSortMenu, onDismissRequest = { onShowSortMenu(false) }) {
-                CatalogSort.entries.forEach { sort ->
-                    DropdownMenuItem(text = { Text(sort.label) }, onClick = {
-                        onSort(sort); onShowSortMenu(false)
-                    })
+            Spacer(Modifier.weight(1f))
+            Text(selected?.name ?: "CATEGORY", color = TextPrimary, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        OutlinedTextField(
+            value = channelSearch,
+            onValueChange = onChannelSearch,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Muted) },
+            placeholder = { Text("Search channels or content in this category", color = Muted) },
+            shape = RoundedCornerShape(10.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFF46606D),
+                focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary,
+                cursorColor = Blue, focusedContainerColor = Panel, unfocusedContainerColor = Panel
+            )
+        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("${sectionState?.itemCount ?: 0} items in this section", color = Muted, fontSize = 10.sp)
+            Spacer(Modifier.weight(1f))
+            Box {
+                TextButton(onClick = { onShowSortMenu(true) }) {
+                    Icon(Icons.Outlined.Sort, contentDescription = null, tint = Blue)
+                    Spacer(Modifier.width(4.dp))
+                    Text(sortOrder.label, color = Blue, fontSize = 11.sp)
+                }
+                DropdownMenu(expanded = showSortMenu, onDismissRequest = { onShowSortMenu(false) }) {
+                    CatalogSort.entries.forEach { sort ->
+                        DropdownMenuItem(text = { Text(sort.label) }, onClick = { onSort(sort); onShowSortMenu(false) })
+                    }
                 }
             }
+            IconButton(onClick = onRefresh, enabled = !busy) {
+                Icon(Icons.Outlined.Refresh, contentDescription = "Refresh section", tint = Blue)
+            }
         }
-        IconButton(onClick = onRefresh, enabled = !busy) {
-            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh section", tint = Blue)
+        if (sectionState?.status == "ERROR") {
+            Column(Modifier.fillMaxWidth().background(Color(0xFF392B20), RoundedCornerShape(8.dp)).padding(10.dp)) {
+                Text("Refresh failed — saved content is kept.", color = Warning, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text(sectionState.errorMessage, color = Muted, fontSize = 10.sp)
+            }
         }
-    }
-    Text("${sectionState?.itemCount ?: 0} items in local catalogue",
-        color = Muted, fontSize = 11.sp)
-    if (sectionState?.status == "ERROR") {
         Spacer(Modifier.height(6.dp))
-        Column(
-            Modifier.fillMaxWidth().background(Color(0xFF392B20), RoundedCornerShape(8.dp)).padding(10.dp)
-        ) {
-            Text("Refresh failed — saved content is kept.", color = Warning, fontSize = 11.sp,
-                fontWeight = FontWeight.Bold)
-            Text(sectionState.errorMessage, color = Muted, fontSize = 10.sp)
-        }
+        PagingContentList(
+            lazyItems = items, onItem = onItem, busy = busy,
+            emptyText = if (channelSearch.isBlank()) "No content in this category yet." else "No matching channels or content.",
+            kind = kind
+        )
     }
-    Spacer(Modifier.height(8.dp))
-    PagingContentList(lazyItems = items, onItem = onItem, busy = busy, emptyText = "No content in this section yet.", kind = kind)
 }
 
 @Composable
