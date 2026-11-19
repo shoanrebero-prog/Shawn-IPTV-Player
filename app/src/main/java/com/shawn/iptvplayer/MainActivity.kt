@@ -67,6 +67,7 @@ import com.shawn.iptvplayer.ui.components.ChannelArtwork
 import com.shawn.iptvplayer.ui.components.PosterCard
 import com.shawn.iptvplayer.ui.components.ShawnHeroBanner
 import com.shawn.iptvplayer.ui.theme.ShawnTheme
+import com.shawn.iptvplayer.player.PremiumPlayerScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -408,7 +409,7 @@ fun ShawnApp() {
 
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "SHAWN IPTV PLAYER  •  VERSION 1.3.0",
+                    "SHAWN IPTV PLAYER  •  VERSION 1.4.0",
                     color = Color(0xFF8FA3AF),
                     fontSize = 10.sp,
                     textAlign = TextAlign.Center,
@@ -1047,30 +1048,8 @@ private fun ColumnScope.SeriesEpisodesScreen(
 }
 
 @Composable
-private fun PlayerScreen(entry: XtreamEntry, url: String) {
-    val context = LocalContext.current
-    val exoPlayer = remember(url) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(PlayerMediaItem.fromUri(url))
-            prepare()
-            playWhenReady = true
-        }
-    }
-    DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
-    Text(entry.name, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(12.dp))
-    AndroidView(
-        factory = { ctx ->
-            PlayerView(ctx).apply {
-                setPlayer(exoPlayer)
-                useController = true
-            }
-        },
-        modifier = Modifier.fillMaxWidth().height(250.dp).background(Color.Black)
-    )
-    Spacer(Modifier.height(12.dp))
-    Text("Playback uses Media3 in this phase. VLC engine and advanced controls are scheduled for Phase C.",
-        color = Muted, fontSize = 12.sp)
+private fun ColumnScope.PlayerScreen(entry: XtreamEntry, url: String) {
+    PremiumPlayerScreen(entry, url)
 }
 
 @Composable
