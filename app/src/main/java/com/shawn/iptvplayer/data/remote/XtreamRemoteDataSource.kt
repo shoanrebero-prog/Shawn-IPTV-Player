@@ -203,7 +203,7 @@ class XtreamRemoteDataSource {
         }.getOrNull() ?: return value
         return if (decoded.isNotBlank() &&
             decoded.any { it.isLetterOrDigit() } &&
-            decoded.none { it == '\\u0000' || it == '\\uFFFD' }
+            decoded.none { it.code == 0 || it.code == 0xFFFD }
         ) decoded else value
     }
 

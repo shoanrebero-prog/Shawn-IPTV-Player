@@ -39,6 +39,7 @@ class CatalogRepository(context: Context) {
     private val dao = database.catalogDao()
     private val remote = XtreamRemoteDataSource()
     private val epgCache = ConcurrentHashMap<String, Pair<Long, List<EpgProgramme>>>()
+    private val epgGate = Semaphore(3)
 
     suspend fun authenticateAndSave(credentials: PlaylistCredentials): AuthenticationResult {
         val result = remote.authenticate(credentials)
@@ -189,7 +190,7 @@ class CatalogRepository(context: Context) {
         val key = "${profileId(credentials)}:$streamId"
         val now = System.currentTimeMillis()
         epgCache[key]?.takeIf { it.first > now }?.let { return it.second }
-        val programmes = remote.getShortEpg(credentials, streamId, 2)
+        val programmes = epgGate.withPermit { remote.getShortEpg(credentials, streamId, 2) }
         epgCache[key] = (now + 90_000L) to programmes
         return programmes
     }

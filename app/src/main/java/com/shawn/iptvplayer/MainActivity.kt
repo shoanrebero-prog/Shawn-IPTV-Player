@@ -452,7 +452,7 @@ fun ShawnApp() {
                                 item = item,
                                 credentials = saved,
                                 scope = scope,
-                                onPlay = { entry, url -> playing = entry; playUrl = url },
+                                onPlay = { entry, url -> playing = entry; playUrl = url; playingCatalogItem = item },
                                 onSeries = { series, list -> selectedSeries = series; episodes = list }
                             )
                         }
@@ -1048,7 +1048,14 @@ private fun CatalogRow(
             runCatching { repository.getShortEpg(credentials, item.itemId) }.getOrDefault(emptyList())
         } else emptyList()
     }
-    val nowSeconds = System.currentTimeMillis() / 1000L
+    var minuteTick by remember(item.itemId) { mutableStateOf(0L) }
+    LaunchedEffect(item.itemId, programmes) {
+        while (true) {
+            delay(60_000L)
+            minuteTick++
+        }
+    }
+    val nowSeconds = System.currentTimeMillis() / 1000L + minuteTick - minuteTick
     val currentProgramme = programmes.firstOrNull { nowSeconds >= it.startTimestamp && nowSeconds < it.stopTimestamp }
         ?: programmes.firstOrNull()
     val nextProgramme = programmes.firstOrNull { currentProgramme != null && it.startTimestamp >= currentProgramme.stopTimestamp }
