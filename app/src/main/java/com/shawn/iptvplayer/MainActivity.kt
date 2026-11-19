@@ -607,7 +607,7 @@ private fun ColumnScope.SectionScreen(
     Text("${sectionState?.itemCount ?: 0} items in local catalogue",
         color = Muted, fontSize = 11.sp)
     Spacer(Modifier.height(8.dp))
-    PagingContentList(items = items, onItem = onItem, busy = busy, emptyText = "No content in this section yet.")
+    PagingContentList(lazyItems = items, onItem = onItem, busy = busy, emptyText = "No content in this section yet.")
 }
 
 @Composable
@@ -672,7 +672,7 @@ private fun ColumnScope.SearchScreen(
         Text("Search is indexed locally. Enter at least one character.",
             color = Muted, fontSize = 12.sp)
     } else {
-        PagingContentList(items = items, onItem = onItem, busy = busy, emptyText = "No matching content.")
+        PagingContentList(lazyItems = items, onItem = onItem, busy = busy, emptyText = "No matching content.")
     }
 }
 
