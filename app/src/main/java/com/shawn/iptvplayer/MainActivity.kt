@@ -1109,8 +1109,8 @@ private fun ColumnScope.SeriesEpisodesScreen(
 }
 
 @Composable
-private fun ColumnScope.PlayerScreen(entry: XtreamEntry, url: String) {
-    PremiumPlayerScreen(entry, url)
+private fun ColumnScope.PlayerScreen(entry: XtreamEntry, url: String, onFullscreenChange: (Boolean) -> Unit) {
+    PremiumPlayerScreen(entry, url, onFullscreenChange)
 }
 
 @Composable
