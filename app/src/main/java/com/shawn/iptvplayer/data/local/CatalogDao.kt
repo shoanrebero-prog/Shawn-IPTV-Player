@@ -162,6 +162,56 @@ interface CatalogDao {
     """)
     fun observeFavorites(profileId: String): Flow<List<CatalogItemEntity>>
 
+
+    @Query("""
+        INSERT INTO user_media_state
+            (profileId, kind, itemId, isFavorite, lastWatchedAt, resumePositionMs, durationMs, viewCount)
+        VALUES (:profileId, :kind, :itemId, :favorite, 0, 0, 0, 0)
+        ON CONFLICT(profileId, kind, itemId) DO UPDATE SET isFavorite = excluded.isFavorite
+    """)
+    suspend fun setUserFavorite(profileId: String, kind: String, itemId: String, favorite: Boolean)
+
+    @Query("""
+        INSERT INTO user_media_state
+            (profileId, kind, itemId, isFavorite, lastWatchedAt, resumePositionMs, durationMs, viewCount)
+        VALUES (:profileId, :kind, :itemId, 0, :watchedAt, :positionMs, :durationMs, 1)
+        ON CONFLICT(profileId, kind, itemId) DO UPDATE SET
+            lastWatchedAt = excluded.lastWatchedAt,
+            resumePositionMs = excluded.resumePositionMs,
+            durationMs = excluded.durationMs,
+            viewCount = CASE WHEN :newPlayback = 1 THEN user_media_state.viewCount + 1 ELSE user_media_state.viewCount END
+    """)
+    suspend fun recordPlaybackProgress(
+        profileId: String,
+        kind: String,
+        itemId: String,
+        watchedAt: Long,
+        positionMs: Long,
+        durationMs: Long,
+        newPlayback: Boolean
+    )
+
+    @Query("""
+        SELECT * FROM user_media_state
+        WHERE profileId = :profileId AND isFavorite = 1
+        ORDER BY lastWatchedAt DESC, kind, itemId
+    """)
+    fun observeUserFavorites(profileId: String): Flow<List<UserMediaStateEntity>>
+
+    @Query("""
+        SELECT * FROM user_media_state
+        WHERE profileId = :profileId AND resumePositionMs > 0
+          AND (durationMs <= 0 OR resumePositionMs < durationMs - 60000)
+        ORDER BY lastWatchedAt DESC
+    """)
+    fun observeContinueWatching(profileId: String): Flow<List<UserMediaStateEntity>>
+
+    @Query("""
+        DELETE FROM user_media_state
+        WHERE profileId = :profileId AND kind = :kind AND itemId = :itemId
+    """)
+    suspend fun clearPlaybackProgress(profileId: String, kind: String, itemId: String)
+
     @Query("""
         SELECT * FROM catalog_items
         WHERE profileId = :profileId AND kind = :kind AND itemId = :itemId
