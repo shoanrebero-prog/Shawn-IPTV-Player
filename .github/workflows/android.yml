@@ -42,3 +42,21 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+
+      - name: Package Phase A source files
+        run: |
+          zip -r shawn-iptv-player-phase-a-source.zip \
+            app/src/main/java/com/shawn/iptvplayer \
+            app/src/main/AndroidManifest.xml \
+            app/build.gradle.kts \
+            build.gradle.kts settings.gradle.kts gradle.properties \
+            README.md \
+            -x '*/build/*' -x '*/.gradle/*'
+
+      - name: Upload Phase A source bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: shawn-iptv-player-phase-a-source
+          path: shawn-iptv-player-phase-a-source.zip
+          if-no-files-found: error
+          retention-days: 14
