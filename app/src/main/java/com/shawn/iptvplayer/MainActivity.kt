@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -15,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.material.icons.Icons
@@ -36,12 +39,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -670,6 +675,8 @@ private fun ColumnScope.SectionScreen(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box {
             TextButton(onClick = { onShowCategoryMenu(true) }) {
+                Icon(Icons.Outlined.FilterList, contentDescription = null, tint = Blue)
+                Spacer(Modifier.width(4.dp))
                 Text(categories.firstOrNull { it.categoryId == selectedCategory }?.name ?: "ALL CATEGORIES",
                     color = TextPrimary, fontSize = 11.sp)
             }
@@ -685,7 +692,9 @@ private fun ColumnScope.SectionScreen(
         Spacer(Modifier.weight(1f))
         Box {
             TextButton(onClick = { onShowSortMenu(true) }) {
-                Text("SORT: ${sortOrder.label}", color = Blue, fontSize = 11.sp)
+                Icon(Icons.Outlined.Sort, contentDescription = null, tint = Blue)
+                Spacer(Modifier.width(4.dp))
+                Text(sortOrder.label, color = Blue, fontSize = 11.sp)
             }
             DropdownMenu(expanded = showSortMenu, onDismissRequest = { onShowSortMenu(false) }) {
                 CatalogSort.entries.forEach { sort ->
@@ -695,8 +704,8 @@ private fun ColumnScope.SectionScreen(
                 }
             }
         }
-        TextButton(onClick = onRefresh, enabled = !busy) {
-            Text("↻", color = Blue, fontSize = 20.sp)
+        IconButton(onClick = onRefresh, enabled = !busy) {
+            Icon(Icons.Outlined.Refresh, contentDescription = "Refresh section", tint = Blue)
         }
     }
     Text("${sectionState?.itemCount ?: 0} items in local catalogue",
@@ -712,7 +721,7 @@ private fun ColumnScope.SectionScreen(
         }
     }
     Spacer(Modifier.height(8.dp))
-    PagingContentList(lazyItems = items, onItem = onItem, busy = busy, emptyText = "No content in this section yet.")
+    PagingContentList(lazyItems = items, onItem = onItem, busy = busy, emptyText = "No content in this section yet.", kind = kind)
 }
 
 @Composable
@@ -738,6 +747,7 @@ private fun ColumnScope.SearchScreen(
         onValueChange = onQuery,
         modifier = Modifier.fillMaxWidth(),
         singleLine = true,
+        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Muted) },
         placeholder = { Text("Search Live TV, Movies and Series", color = Muted) },
         shape = RoundedCornerShape(10.dp),
         colors = OutlinedTextFieldDefaults.colors(
@@ -749,6 +759,8 @@ private fun ColumnScope.SearchScreen(
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Box {
             TextButton(onClick = { onShowKindMenu(true) }) {
+                Icon(Icons.Outlined.FilterList, contentDescription = null, tint = Blue)
+                Spacer(Modifier.width(4.dp))
                 Text(selectedKind?.apiName ?: "ALL TYPES", color = TextPrimary, fontSize = 11.sp)
             }
             DropdownMenu(expanded = showKindMenu, onDismissRequest = { onShowKindMenu(false) }) {
@@ -777,7 +789,7 @@ private fun ColumnScope.SearchScreen(
         Text("Search is indexed locally. Enter at least one character.",
             color = Muted, fontSize = 12.sp)
     } else {
-        PagingContentList(lazyItems = items, onItem = onItem, busy = busy, emptyText = "No matching content.")
+        PagingContentList(lazyItems = items, onItem = onItem, busy = busy, emptyText = "No matching content.", kind = selectedKind)
     }
 }
 
@@ -786,7 +798,8 @@ private fun ColumnScope.PagingContentList(
     lazyItems: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
     onItem: (CatalogItemEntity) -> Unit,
     busy: Boolean,
-    emptyText: String
+    emptyText: String,
+    kind: CatalogKind? = null
 ) {
     when (val refresh = lazyItems.loadState.refresh) {
         is LoadState.Error -> ErrorPanel(
@@ -794,33 +807,95 @@ private fun ColumnScope.PagingContentList(
             onRetry = { lazyItems.retry() }
         )
         is LoadState.Loading -> {
-            Box(Modifier.fillMaxWidth().padding(30.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator(color = Blue)
             }
         }
         else -> {
             if (lazyItems.itemCount == 0 && !busy) {
-                Text(emptyText, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(18.dp))
-            }
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                items(lazyItems.itemCount) { index ->
-                    val item = lazyItems[index]
-                    if (item != null) CatalogRow(item = item, onClick = { onItem(item) })
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).padding(28.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    val emptyIcon = when (kind) {
+                        CatalogKind.LIVE -> Icons.Outlined.LiveTv
+                        CatalogKind.MOVIE -> Icons.Outlined.Movie
+                        CatalogKind.SERIES -> Icons.Outlined.VideoLibrary
+                        else -> Icons.Outlined.Search
+                    }
+                    Icon(emptyIcon, contentDescription = null, tint = Color(0xFF7297AD), modifier = Modifier.size(44.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(emptyText, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Refresh this section to check for new content.", color = Muted, fontSize = 11.sp)
                 }
-                if (lazyItems.loadState.append is LoadState.Loading) {
-                    item { Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Blue)
-                    } }
+            } else if (kind == CatalogKind.MOVIE || kind == CatalogKind.SERIES) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 136.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    contentPadding = PaddingValues(bottom = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
+                    verticalArrangement = Arrangement.spacedBy(13.dp)
+                ) {
+                    gridItems(
+                        count = lazyItems.itemCount,
+                        key = { index ->
+                            lazyItems.peek(index)?.let { "${it.kind}:${it.itemId}" } ?: "poster-placeholder-$index"
+                        }
+                    ) { index ->
+                        val item = lazyItems[index]
+                        if (item != null) {
+                            PosterCard(
+                                title = item.name,
+                                imageUrl = item.iconUrl,
+                                kindLabel = item.kind,
+                                year = item.year,
+                                rating = item.rating,
+                                isHd = item.isHd,
+                                onClick = { onItem(item) }
+                            )
+                        }
+                    }
+                    if (lazyItems.loadState.append is LoadState.Loading) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = Blue)
+                            }
+                        }
+                    }
+                    if (lazyItems.loadState.append is LoadState.Error) {
+                        item(span = { GridItemSpan(maxLineSpan) }) {
+                            ErrorPanel(
+                                message = (lazyItems.loadState.append as? LoadState.Error)?.error?.message ?: "Could not load more items.",
+                                onRetry = { lazyItems.retry() }
+                            )
+                        }
+                    }
                 }
-                if (lazyItems.loadState.append is LoadState.Error) {
-                    item {
-                        ErrorPanel(
-                            message = (lazyItems.loadState.append as? LoadState.Error)?.error?.message ?: "Could not load more items.",
-                            onRetry = { lazyItems.retry() }
-                        )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                    contentPadding = PaddingValues(bottom = 14.dp)
+                ) {
+                    items(lazyItems.itemCount) { index ->
+                        val item = lazyItems[index]
+                        if (item != null) CatalogRow(item = item, onClick = { onItem(item) })
+                    }
+                    if (lazyItems.loadState.append is LoadState.Loading) {
+                        item {
+                            Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
+                                CircularProgressIndicator(color = Blue)
+                            }
+                        }
+                    }
+                    if (lazyItems.loadState.append is LoadState.Error) {
+                        item {
+                            ErrorPanel(
+                                message = (lazyItems.loadState.append as? LoadState.Error)?.error?.message ?: "Could not load more items.",
+                                onRetry = { lazyItems.retry() }
+                            )
+                        }
                     }
                 }
             }
@@ -830,72 +905,108 @@ private fun ColumnScope.PagingContentList(
 
 @Composable
 private fun CatalogRow(item: CatalogItemEntity, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick).padding(horizontal = 13.dp, vertical = 14.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(item.name, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-            Text(
-                "${item.kind} • ${item.categoryName.ifBlank { "Uncategorised" }}",
-                color = Muted, fontSize = 10.sp
-            )
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            ChannelArtwork(imageUrl = item.iconUrl)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(
+                    item.name,
+                    color = TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    "${item.kind} • ${item.categoryName.ifBlank { "Uncategorised" }}",
+                    color = Muted,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (item.isHd) {
+                Surface(shape = RoundedCornerShape(5.dp), color = Color(0xFF123F3C)) {
+                    Text("HD", color = Green, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
+                }
+                Spacer(Modifier.width(8.dp))
+            }
+            Icon(Icons.Outlined.ArrowForward, contentDescription = "Open", tint = Blue)
         }
-        if (item.isHd) {
-            Text("HD", color = Green, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(end = 8.dp))
-        }
-        Text("›", color = Blue, fontSize = 22.sp)
     }
 }
 
 @Composable
 private fun ErrorPanel(message: String, onRetry: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(10.dp)).padding(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF30251F))
     ) {
-        Text("Unable to load content", color = TextPrimary, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(6.dp))
-        Text(message, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
-        TextButton(onClick = onRetry) { Text("RETRY", color = Blue) }
+        Column(
+            Modifier.fillMaxWidth().padding(18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(Icons.Outlined.FilterList, contentDescription = null, tint = Warning, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.height(8.dp))
+            Text("Unable to load content", color = TextPrimary, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(message, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Button(onClick = onRetry, colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
+                Icon(Icons.Outlined.Refresh, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("RETRY", color = Color.White)
+            }
+        }
     }
 }
 
 @Composable
 private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
-    val destinations = listOf("HOME", "LIVE TV", "MOVIES", "TV SERIES", "SEARCH")
-    Row(
-        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(12.dp)).padding(4.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val destinations = listOf(
+        "HOME" to Icons.Outlined.Home,
+        "LIVE TV" to Icons.Outlined.LiveTv,
+        "MOVIES" to Icons.Outlined.Movie,
+        "TV SERIES" to Icons.Outlined.VideoLibrary,
+        "SEARCH" to Icons.Outlined.Search
+    )
+    NavigationBar(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = Panel,
+        contentColor = TextPrimary,
+        tonalElevation = 0.dp
     ) {
-        destinations.forEach { destination ->
-            Column(
-                Modifier.weight(1f)
-                    .background(if (selected == destination) PanelRaised else Color.Transparent, RoundedCornerShape(9.dp))
-                    .clickable { onSelect(destination) }.padding(vertical = 9.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    when (destination) {
-                        "HOME" -> "⌂"
-                        "LIVE TV" -> "▣"
-                        "MOVIES" -> "▤"
-                        "TV SERIES" -> "▥"
-                        else -> "⌕"
-                    },
-                    color = if (selected == destination) Blue else Muted, fontSize = 17.sp
-                )
-                Text(
-                    when (destination) {
-                        "LIVE TV" -> "LIVE"
-                        "TV SERIES" -> "SERIES"
-                        else -> destination
-                    },
-                    color = if (selected == destination) TextPrimary else Muted, fontSize = 8.sp
-                )
+        destinations.forEach { (destination, icon) ->
+            val label = when (destination) {
+                "LIVE TV" -> "Live"
+                "TV SERIES" -> "Series"
+                else -> destination.lowercase().replaceFirstChar { it.uppercase() }
             }
+            NavigationBarItem(
+                selected = selected == destination,
+                onClick = { onSelect(destination) },
+                icon = { Icon(icon, contentDescription = label) },
+                label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                alwaysShowLabel = true,
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Blue,
+                    selectedTextColor = TextPrimary,
+                    unselectedIconColor = Muted,
+                    unselectedTextColor = Muted,
+                    indicatorColor = PanelRaised
+                )
+            )
         }
     }
 }
@@ -968,25 +1079,37 @@ private fun FormField(
     hint: String,
     secret: Boolean = false
 ) {
+    val leading = when {
+        label.contains("Playlist") -> Icons.Outlined.PlaylistAdd
+        label.startsWith("Server") -> Icons.Outlined.Movie
+        label == "Username" -> Icons.Outlined.Person
+        else -> Icons.Outlined.Lock
+    }
     Column {
-        Text(label, color = TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-        Spacer(Modifier.height(7.dp))
+        Text(label, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
         OutlinedTextField(
             value = value,
             onValueChange = onValue,
             singleLine = true,
-            placeholder = { Text(hint, color = Muted, fontSize = 14.sp) },
+            placeholder = { Text(hint, color = Muted, fontSize = 13.sp) },
+            leadingIcon = {
+                Icon(leading, contentDescription = null, tint = Muted, modifier = Modifier.size(19.dp))
+            },
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = if (label.startsWith("Server")) KeyboardOptions(keyboardType = KeyboardType.Uri)
-                else KeyboardOptions.Default,
+            keyboardOptions = if (label.startsWith("Server")) KeyboardOptions(keyboardType = KeyboardType.Uri) else KeyboardOptions.Default,
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(7.dp),
+            shape = RoundedCornerShape(12.dp),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = Blue, unfocusedBorderColor = Color(0xFF46606D),
-                focusedContainerColor = Color(0xFF1C303A), unfocusedContainerColor = Color(0xFF1C303A),
-                focusedTextColor = TextPrimary, unfocusedTextColor = TextPrimary,
+                focusedBorderColor = Blue,
+                unfocusedBorderColor = Color(0xFF36546A),
+                focusedContainerColor = Color(0xFF122A3B),
+                unfocusedContainerColor = Color(0xFF122A3B),
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary,
                 cursorColor = Blue
             )
         )
     }
 }
+
