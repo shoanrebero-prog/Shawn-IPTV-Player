@@ -124,10 +124,17 @@ class CatalogRepository(context: Context) {
     suspend fun refreshAll(
         credentials: PlaylistCredentials,
         onSectionFinished: (SectionRefreshResult) -> Unit = {}
+    ): List<SectionRefreshResult> =
+        refreshSections(credentials, CatalogKind.entries, onSectionFinished)
+
+    suspend fun refreshSections(
+        credentials: PlaylistCredentials,
+        kinds: List<CatalogKind>,
+        onSectionFinished: (SectionRefreshResult) -> Unit = {}
     ): List<SectionRefreshResult> {
         val gate = Semaphore(2)
         return coroutineScope {
-            CatalogKind.entries.map { kind ->
+            kinds.distinct().map { kind ->
                 async {
                     gate.withPermit {
                         refreshSection(credentials, kind).also(onSectionFinished)
