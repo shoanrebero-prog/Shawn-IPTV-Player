@@ -606,6 +606,16 @@ private fun ColumnScope.SectionScreen(
     }
     Text("${sectionState?.itemCount ?: 0} items in local catalogue",
         color = Muted, fontSize = 11.sp)
+    if (sectionState?.status == "ERROR") {
+        Spacer(Modifier.height(6.dp))
+        Column(
+            Modifier.fillMaxWidth().background(Color(0xFF392B20), RoundedCornerShape(8.dp)).padding(10.dp)
+        ) {
+            Text("Refresh failed — saved content is kept.", color = Warning, fontSize = 11.sp,
+                fontWeight = FontWeight.Bold)
+            Text(sectionState.errorMessage, color = Muted, fontSize = 10.sp)
+        }
+    }
     Spacer(Modifier.height(8.dp))
     PagingContentList(lazyItems = items, onItem = onItem, busy = busy, emptyText = "No content in this section yet.")
 }
