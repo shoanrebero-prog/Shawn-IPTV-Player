@@ -44,3 +44,12 @@ The debug workflow emits ABI-specific APKs and a universal APK:
 - `app-universal-debug.apk` — contains all four ABIs and is significantly larger.
 
 For a normal recent Android phone, install the ARM64 variant. Use the universal APK only when device ABI is unknown.
+
+
+## Phase D — EPG, favourites and watch history (version 1.5.0)
+- Favourite channels, movies and series with a dedicated saved-items destination.
+- Favourites and playback metadata are retained when a catalogue refresh replaces its database snapshot.
+- Movie and series resume position is saved periodically and offered in the Home Continue Watching rail.
+- Completed items are marked watched and counted in Most Watched sorting.
+- Live TV rows request Xtream `get_short_epg` for current/next programme information and a programme progress indicator.
+- EPG responses are cached briefly and concurrent channel requests are limited to reduce provider load.

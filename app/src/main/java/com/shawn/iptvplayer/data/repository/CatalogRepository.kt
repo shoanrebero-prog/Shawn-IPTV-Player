@@ -192,6 +192,9 @@ class CatalogRepository(context: Context) {
         epgCache[key]?.takeIf { it.first > now }?.let { return it.second }
         val programmes = epgGate.withPermit { remote.getShortEpg(credentials, streamId, 2) }
         epgCache[key] = (now + 90_000L) to programmes
+        if (epgCache.size > 500) {
+            epgCache.entries.removeAll { it.value.first <= now }
+        }
         return programmes
     }
 

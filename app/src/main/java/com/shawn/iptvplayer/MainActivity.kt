@@ -1048,14 +1048,13 @@ private fun CatalogRow(
             runCatching { repository.getShortEpg(credentials, item.itemId) }.getOrDefault(emptyList())
         } else emptyList()
     }
-    var minuteTick by remember(item.itemId) { mutableStateOf(0L) }
+    var nowSeconds by remember(item.itemId) { mutableStateOf(System.currentTimeMillis() / 1000L) }
     LaunchedEffect(item.itemId, programmes) {
         while (true) {
             delay(60_000L)
-            minuteTick++
+            nowSeconds = System.currentTimeMillis() / 1000L
         }
     }
-    val nowSeconds = System.currentTimeMillis() / 1000L + minuteTick - minuteTick
     val currentProgramme = programmes.firstOrNull { nowSeconds >= it.startTimestamp && nowSeconds < it.stopTimestamp }
         ?: programmes.firstOrNull()
     val nextProgramme = programmes.firstOrNull { currentProgramme != null && it.startTimestamp >= currentProgramme.stopTimestamp }

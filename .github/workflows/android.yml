@@ -2,7 +2,7 @@ name: Build SHAWN IPTV PLAYER APK
 
 on:
   push:
-    branches: [ "main", "phase-b/**", "phase-c/**" ]
+    branches: [ "main", "phase-b/**", "phase-c/**", "phase-d/**" ]
   workflow_dispatch:
 
 permissions:
