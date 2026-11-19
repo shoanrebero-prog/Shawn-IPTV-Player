@@ -46,12 +46,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class MediaKind { LIVE, MOVIE, SERIES, EPISODE }
-private data class PlaylistCredentials(
+enum class MediaKind { LIVE, MOVIE, SERIES, EPISODE }
+data class PlaylistCredentials(
     val name: String, val server: String, val username: String, val password: String
 )
-private data class XtreamCategory(val id: String, val name: String)
-private data class XtreamEntry(
+data class XtreamCategory(val id: String, val name: String)
+data class XtreamEntry(
     val id: String,
     val name: String,
     val icon: String,
@@ -60,7 +60,7 @@ private data class XtreamEntry(
     val kind: MediaKind,
     val season: String = ""
 )
-private data class XtreamCatalog(
+data class XtreamCatalog(
     val liveCategories: List<XtreamCategory>,
     val live: List<XtreamEntry>,
     val movieCategories: List<XtreamCategory>,
@@ -68,7 +68,7 @@ private data class XtreamCatalog(
     val seriesCategories: List<XtreamCategory>,
     val series: List<XtreamEntry>
 )
-private data class LoadResult(
+data class LoadResult(
     val success: Boolean,
     val message: String,
     val catalog: XtreamCatalog? = null
