@@ -280,6 +280,7 @@ fun ColumnScope.PremiumPlayerScreen(
                     PlayerEngine.MEDIA3 -> Media3PlayerSurface(
                         url = url,
                         aspectRatio = aspectRatio,
+                        resumePositionMs = resumePositionMs,
                         onControllerReady = { controller = it },
                         onProgress = { position, duration, playing ->
                             positionMs = position
