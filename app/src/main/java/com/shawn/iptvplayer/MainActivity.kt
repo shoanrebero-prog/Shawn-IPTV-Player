@@ -2,6 +2,7 @@ package com.shawn.iptvplayer
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -9,9 +10,28 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.ArrowForward
+import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Movie
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.PlaylistAdd
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Sort
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +58,10 @@ import com.shawn.iptvplayer.data.local.CatalogSectionStateEntity
 import com.shawn.iptvplayer.data.remote.CatalogKind
 import com.shawn.iptvplayer.data.repository.CatalogRepository
 import com.shawn.iptvplayer.data.repository.CatalogSort
+import com.shawn.iptvplayer.ui.components.ChannelArtwork
+import com.shawn.iptvplayer.ui.components.PosterCard
+import com.shawn.iptvplayer.ui.components.ShawnHeroBanner
+import com.shawn.iptvplayer.ui.theme.ShawnTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -54,6 +78,7 @@ private val Warning = Color(0xFFFFB36B)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent { ShawnApp() }
     }
 }
@@ -212,18 +237,7 @@ fun ShawnApp() {
     }
     val pagedItems = itemFlow.collectAsLazyPagingItems()
 
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Blue,
-            onPrimary = Color.White,
-            background = Night,
-            onBackground = TextPrimary,
-            surface = Panel,
-            onSurface = TextPrimary,
-            surfaceVariant = PanelRaised,
-            onSurfaceVariant = Muted
-        )
-    ) {
+    ShawnTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = Night,
@@ -233,6 +247,7 @@ fun ShawnApp() {
                 modifier = Modifier
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .imePadding()
                     .padding(horizontal = 18.dp, vertical = 12.dp)
             ) {
                 AppHeader(
@@ -432,23 +447,24 @@ private fun openCatalogItem(
 
 @Composable
 private fun AppHeader(title: String, showBack: Boolean, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
         if (showBack) {
-            Text("‹", color = TextPrimary, fontSize = 34.sp,
-                modifier = Modifier.clickable(onClick = onBack).padding(horizontal = 8.dp))
-        } else {
-            Spacer(Modifier.width(22.dp))
+            IconButton(onClick = onBack) {
+                Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = TextPrimary)
+            }
+        } else Spacer(Modifier.width(48.dp))
+        Spacer(Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
+            Text("STREAM • DISCOVER • ENJOY", color = Muted, fontSize = 8.sp, letterSpacing = 2.sp)
         }
         Spacer(Modifier.weight(1f))
-        Text(title, color = TextPrimary, fontSize = 18.sp,
-            fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-        Spacer(Modifier.weight(1f))
-        Spacer(Modifier.width(22.dp))
+        Spacer(Modifier.width(48.dp))
     }
 }
 
 @Composable
-private fun LoginScreen(
+private fun ColumnScope.LoginScreen(
     status: String,
     busy: Boolean,
     onConnect: (String, String, String, String) -> Unit
@@ -458,34 +474,68 @@ private fun LoginScreen(
     var username by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
 
-    Text("ADD A PLAYLIST", color = TextPrimary, fontSize = 21.sp,
-        fontWeight = FontWeight.Medium, letterSpacing = 1.sp)
-    Spacer(Modifier.height(20.dp))
-    FormField("Playlist Name", playlistName, { playlistName = it }, "My Playlist")
-    Spacer(Modifier.height(13.dp))
-    FormField("Server URL + Port", server, { server = it }, "http://server:8080")
-    Spacer(Modifier.height(13.dp))
-    FormField("Username", username, { username = it }, "Username")
-    Spacer(Modifier.height(13.dp))
-    FormField("Password", password, { password = it }, "Password", secret = true)
-    Spacer(Modifier.height(22.dp))
-    Button(
-        onClick = { onConnect(playlistName, server, username, password) },
-        enabled = !busy && server.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
-        modifier = Modifier.fillMaxWidth().height(52.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)
+    Column(
+        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(if (busy) "CONNECTING…" else "ADD A PLAYLIST", color = Color.White, fontWeight = FontWeight.Bold)
+        Box(
+            Modifier.size(72.dp).clip(RoundedCornerShape(23.dp)).background(Color(0xFF153D58)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(Icons.Outlined.PlaylistAdd, contentDescription = null, tint = Color(0xFF9BDFFF), modifier = Modifier.size(40.dp))
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("Welcome to Shawn IPTV", color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.height(6.dp))
+        Text("Connect your Xtream Codes playlist", color = Muted, fontSize = 13.sp)
+        Spacer(Modifier.height(22.dp))
+        Surface(
+            modifier = Modifier.fillMaxWidth().widthIn(max = 540.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = Panel
+        ) {
+            Column(Modifier.padding(20.dp)) {
+                Text("PLAYLIST DETAILS", color = Color(0xFF8DCDF0), fontSize = 10.sp, letterSpacing = 1.8.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(16.dp))
+                FormField("Playlist Name", playlistName, { playlistName = it }, "My Playlist")
+                Spacer(Modifier.height(12.dp))
+                FormField("Server URL + Port", server, { server = it }, "http://server:8080")
+                Spacer(Modifier.height(12.dp))
+                FormField("Username", username, { username = it }, "Username")
+                Spacer(Modifier.height(12.dp))
+                FormField("Password", password, { password = it }, "Password", secret = true)
+                Spacer(Modifier.height(20.dp))
+                Button(
+                    onClick = { onConnect(playlistName, server, username, password) },
+                    enabled = !busy && server.isNotBlank() && username.isNotBlank() && password.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Blue, contentColor = Color.White)
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                        Spacer(Modifier.width(10.dp))
+                    } else {
+                        Icon(Icons.Outlined.PlaylistAdd, contentDescription = null)
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    Text(if (busy) "CONNECTING…" else "CONNECT PLAYLIST", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(14.dp))
+                Text(status, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Lock, contentDescription = null, tint = Green, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text("Your playlist credentials are encrypted on this device.", color = Muted, fontSize = 11.sp)
+        }
     }
-    Spacer(Modifier.height(14.dp))
-    Text(status, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
-    Spacer(Modifier.height(8.dp))
-    Text("Your playlist credentials are stored encrypted on this device.",
-        color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
 }
 
 @Composable
-private fun HomeScreen(
+private fun ColumnScope.HomeScreen(
     playlistName: String,
     sectionStates: List<CatalogSectionStateEntity>,
     status: String,
@@ -495,55 +545,100 @@ private fun HomeScreen(
     onRefreshAll: () -> Unit,
     onChangePlaylist: () -> Unit
 ) {
-    Text("HOME", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(5.dp))
-    Text(playlistName, color = Muted, fontSize = 13.sp)
-    Spacer(Modifier.height(12.dp))
-    Row(
-        Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(9.dp)).padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+    LazyColumn(
+        modifier = Modifier.fillMaxWidth().weight(1f),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(bottom = 12.dp)
     ) {
-        Text(if (online) "ONLINE" else "OFFLINE", color = if (online) Green else Warning,
-            fontSize = 11.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.weight(1f))
-        Text(if (busy) "SYNCING…" else "LOCAL CATALOGUE", color = Muted, fontSize = 10.sp)
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("GOOD TO SEE YOU", color = Muted, fontSize = 9.sp, letterSpacing = 1.8.sp)
+                    Text("Discover your library", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
+                Surface(shape = RoundedCornerShape(50), color = if (online) Color(0xFF123C39) else Color(0xFF493522)) {
+                    Row(Modifier.padding(horizontal = 11.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(6.dp).clip(CircleShape).background(if (online) Green else Warning))
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (online) "ONLINE" else "OFFLINE", color = if (online) Green else Warning, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        item { ShawnHeroBanner(playlistName = playlistName, onExploreLive = { onOpenSection("LIVE TV") }) }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("YOUR CONTENT", color = TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text(if (busy) "SYNCING…" else "LOCAL LIBRARY", color = Muted, fontSize = 9.sp)
+            }
+        }
+        item { SectionSummaryTile("LIVE TV", sectionStates.firstOrNull { it.kind == "LIVE" }, onClick = { onOpenSection("LIVE TV") }) }
+        item { SectionSummaryTile("MOVIES", sectionStates.firstOrNull { it.kind == "MOVIE" }, onClick = { onOpenSection("MOVIES") }) }
+        item { SectionSummaryTile("TV SERIES", sectionStates.firstOrNull { it.kind == "SERIES" }, onClick = { onOpenSection("TV SERIES") }) }
+        item {
+            Button(
+                onClick = onRefreshAll,
+                enabled = online && !busy,
+                modifier = Modifier.fillMaxWidth().height(50.dp),
+                shape = RoundedCornerShape(13.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Blue)
+            ) {
+                Icon(Icons.Outlined.Refresh, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text(if (busy) "REFRESHING CONTENT…" else "REFRESH ALL CONTENT", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        }
+        item {
+            OutlinedButton(onClick = onChangePlaylist, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                Icon(Icons.Outlined.Settings, contentDescription = null, tint = Muted)
+                Spacer(Modifier.width(8.dp))
+                Text("CHANGE PLAYLIST", color = TextPrimary)
+            }
+        }
+        item { Text(status, color = Muted, fontSize = 11.sp) }
     }
-    Spacer(Modifier.height(16.dp))
-    SectionSummaryTile("LIVE TV", sectionStates.firstOrNull { it.kind == "LIVE" }, onClick = { onOpenSection("LIVE TV") })
-    SectionSummaryTile("MOVIES", sectionStates.firstOrNull { it.kind == "MOVIE" }, onClick = { onOpenSection("MOVIES") })
-    SectionSummaryTile("TV SERIES", sectionStates.firstOrNull { it.kind == "SERIES" }, onClick = { onOpenSection("TV SERIES") })
-    Spacer(Modifier.height(12.dp))
-    Button(onClick = onRefreshAll, enabled = online && !busy,
-        modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Blue)) {
-        Text(if (busy) "REFRESHING…" else "REFRESH ALL CONTENT", color = Color.White)
-    }
-    OutlinedButton(onClick = onChangePlaylist, modifier = Modifier.fillMaxWidth()) {
-        Text("CHANGE PLAYLIST", color = TextPrimary)
-    }
-    Spacer(Modifier.height(8.dp))
-    Text(status, color = Muted, fontSize = 12.sp)
 }
 
 @Composable
-private fun SectionSummaryTile(
-    title: String,
-    state: CatalogSectionStateEntity?,
-    onClick: () -> Unit
-) {
-    Row(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp)
-            .background(Panel, RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 18.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun SectionSummaryTile(title: String, state: CatalogSectionStateEntity?, onClick: () -> Unit) {
+    val icon = when (title) {
+        "LIVE TV" -> Icons.Outlined.LiveTv
+        "MOVIES" -> Icons.Outlined.Movie
+        else -> Icons.Outlined.VideoLibrary
+    }
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(17.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = TextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-            Text(state?.status ?: "Not loaded yet", color = Muted, fontSize = 10.sp)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp).clip(RoundedCornerShape(13.dp)).background(Color(0xFF173D54)), contentAlignment = Alignment.Center) {
+                Icon(icon, contentDescription = null, tint = Color(0xFF91D6FB), modifier = Modifier.size(23.dp))
+            }
+            Spacer(Modifier.width(13.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                Text(
+                    when (state?.status) {
+                        "READY" -> "Ready to explore"
+                        "EMPTY" -> "No items returned by provider"
+                        "ERROR" -> "Refresh needs attention"
+                        else -> state?.status ?: "Not loaded yet"
+                    },
+                    color = Muted,
+                    fontSize = 10.sp
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(state?.itemCount?.toString() ?: "—", color = Green, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp)
+                Text("ITEMS", color = Muted, fontSize = 8.sp, letterSpacing = 1.sp)
+            }
+            Spacer(Modifier.width(7.dp))
+            Icon(Icons.Outlined.ArrowForward, contentDescription = "Open $title", tint = Blue, modifier = Modifier.size(19.dp))
         }
-        Text(state?.itemCount?.toString() ?: "—", color = Green, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-        Spacer(Modifier.width(8.dp))
-        Text("›", color = Blue, fontSize = 24.sp)
     }
 }
 
