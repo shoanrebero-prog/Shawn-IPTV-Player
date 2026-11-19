@@ -3,6 +3,8 @@ package com.shawn.iptvplayer.player
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.content.pm.ActivityInfo
+import android.view.View
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
@@ -33,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Audiotrack
 import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -109,7 +112,7 @@ interface ShawnPlayerController {
 }
 
 @Composable
-fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
+fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String, onFullscreenChange: (Boolean) -> Unit = {}) {
     val context = LocalContext.current
     val preferences = remember { PlayerEnginePreferences(context) }
     var preferredEngine by remember { mutableStateOf(preferences.preferredEngine()) }
@@ -129,7 +132,34 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
     var playerError by remember(url) { mutableStateOf("") }
     var statusMessage by remember(url) { mutableStateOf("Preparing stream…") }
     var videoZoom by remember(url) { mutableStateOf(1f) }
+    var fullscreen by remember(url) { mutableStateOf(false) }
 
+    DisposableEffect(fullscreen) {
+        val activity = context.findActivity()
+        val oldOrientation = activity?.requestedOrientation
+        val decor = activity?.window?.decorView
+        val oldUiFlags = decor?.systemUiVisibility
+        if (fullscreen) {
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            decor?.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+        } else {
+            decor?.systemUiVisibility = oldUiFlags ?: View.SYSTEM_UI_FLAG_VISIBLE
+            if (oldOrientation != null) activity?.requestedOrientation = oldOrientation
+        }
+        onFullscreenChange(fullscreen)
+        onDispose {
+            if (fullscreen) {
+                decor?.systemUiVisibility = oldUiFlags ?: View.SYSTEM_UI_FLAG_VISIBLE
+                if (oldOrientation != null) activity?.requestedOrientation = oldOrientation
+            }
+            onFullscreenChange(false)
+        }
+    }
 
     fun chooseEngine(engine: PlayerEngine) {
         preferredEngine = engine
@@ -141,7 +171,8 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
     }
 
     Column(
-        modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+        modifier = if (fullscreen) Modifier.fillMaxSize().background(Color.Black)
+            else Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Row(
@@ -183,9 +214,8 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
         }
 
         Box(
-            modifier = Modifier.fillMaxWidth()
-                .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(16.dp))
+            modifier = (if (fullscreen) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().aspectRatio(16f / 9f))
+                .clip(if (fullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(16.dp))
                 .background(Color.Black)
                 .pointerInput(controller, positionMs, durationMs, speed) {
                     var boostedSpeedForHold = false
@@ -470,8 +500,17 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String) {
                         color = PlayerMuted,
                         fontSize = 9.sp
                     )
-                    IconButton(onClick = { enterPictureInPicture(context) }) {
-                        Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = "Picture in picture", tint = PlayerBlue)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = { fullscreen = !fullscreen }) {
+                            Icon(
+                                if (fullscreen) Icons.Outlined.FullscreenExit else Icons.Outlined.Fullscreen,
+                                contentDescription = if (fullscreen) "Exit full screen" else "Full screen",
+                                tint = PlayerBlue
+                            )
+                        }
+                        IconButton(onClick = { enterPictureInPicture(context) }) {
+                            Icon(Icons.Outlined.PictureInPictureAlt, contentDescription = "Picture in picture", tint = PlayerBlue)
+                        }
                     }
                 }
             }
