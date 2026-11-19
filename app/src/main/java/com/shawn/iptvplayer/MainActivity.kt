@@ -128,7 +128,7 @@ fun ShawnApp() {
             else "Restoring your saved playlist…"
         )
     }
-    var destination by remember { mutableStateOf("HOME") }
+    var destination by remember { mutableStateOf("LIVE TV") }
     var categorySearchText by remember { mutableStateOf("") }
     var channelSearchText by remember { mutableStateOf("") }
     var committedChannelSearch by remember { mutableStateOf("") }
@@ -222,16 +222,14 @@ fun ShawnApp() {
         lastOnline = online
     }
 
-    val itemFlow = remember(profileId, destination, committedSearch, searchKind, selectedCategory, committedChannelSearch, sortOrder) {
-        if (profileId == null) {
+    val itemFlow = remember(profileId, activeKind, selectedCategory, committedChannelSearch, sortOrder) {
+        if (profileId == null || activeKind == null || selectedCategory == null) {
             flowOf(PagingData.empty<CatalogItemEntity>())
-        } else if (destination == "SEARCH") {
-            if (committedSearch.isBlank()) flowOf(PagingData.empty<CatalogItemEntity>())
-            else repository.search(profileId, committedSearch, searchKind, null, sortOrder)
-        } else if (activeKind != null && selectedCategory != null) {
-            if (committedChannelSearch.isBlank()) repository.pageItems(profileId, activeKind, selectedCategory, sortOrder)
-            else repository.search(profileId, committedChannelSearch, activeKind, selectedCategory, sortOrder)
-        } else flowOf(PagingData.empty<CatalogItemEntity>())
+        } else if (committedChannelSearch.isBlank()) {
+            repository.pageItems(profileId, activeKind, selectedCategory, sortOrder)
+        } else {
+            repository.search(profileId, committedChannelSearch, activeKind, selectedCategory, sortOrder)
+        }
     }
     val pagedItems = itemFlow.collectAsLazyPagingItems()
 
@@ -244,8 +242,8 @@ fun ShawnApp() {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .imePadding()
+                    .then(if (playerFullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
+                    .then(if (playerFullscreen) Modifier else Modifier.imePadding())
                     .padding(if (playerFullscreen) 0.dp else 18.dp)
             ) {
                 if (!playerFullscreen) AppHeader(
@@ -282,7 +280,7 @@ fun ShawnApp() {
                                 if (result.success) {
                                     saved = credentials
                                     connected = true
-                                    destination = "HOME"
+                                    destination = "LIVE TV"
                                     status = "Account accepted. Loading your catalogue…"
                                     refreshAll(credentials)
                                 } else {
@@ -1008,7 +1006,6 @@ private fun ErrorPanel(message: String, onRetry: () -> Unit) {
 @Composable
 private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
     val destinations = listOf(
-        "HOME" to Icons.Outlined.Home,
         "LIVE TV" to Icons.Outlined.LiveTv,
         "MOVIES" to Icons.Outlined.Movie,
         "TV SERIES" to Icons.Outlined.VideoLibrary
