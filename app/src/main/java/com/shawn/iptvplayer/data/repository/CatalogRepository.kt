@@ -10,6 +10,7 @@ import com.shawn.iptvplayer.data.local.CatalogCategoryEntity
 import com.shawn.iptvplayer.data.local.CatalogDatabase
 import com.shawn.iptvplayer.data.local.CatalogItemEntity
 import com.shawn.iptvplayer.data.local.CatalogSectionStateEntity
+import com.shawn.iptvplayer.data.local.UserMediaStateEntity
 import com.shawn.iptvplayer.data.remote.AuthenticationResult
 import com.shawn.iptvplayer.data.remote.CatalogKind
 import com.shawn.iptvplayer.data.remote.SectionRefreshResult
@@ -138,11 +139,36 @@ class CatalogRepository(context: Context) {
     }
 
     suspend fun setFavorite(profileId: String, item: CatalogItemEntity, favorite: Boolean) {
-        dao.setFavorite(profileId, item.kind, item.itemId, favorite)
+        dao.setUserFavorite(profileId, item.kind, item.itemId, favorite)
     }
 
-    fun observeFavorites(profileId: String): Flow<List<CatalogItemEntity>> =
-        dao.observeFavorites(profileId)
+    suspend fun recordPlaybackProgress(
+        profileId: String,
+        kind: String,
+        itemId: String,
+        positionMs: Long,
+        durationMs: Long,
+        newPlayback: Boolean = false
+    ) {
+        dao.recordPlaybackProgress(
+            profileId = profileId,
+            kind = kind,
+            itemId = itemId,
+            watchedAt = System.currentTimeMillis(),
+            positionMs = positionMs.coerceAtLeast(0),
+            durationMs = durationMs.coerceAtLeast(0),
+            newPlayback = newPlayback
+        )
+    }
+
+    fun observeFavorites(profileId: String): Flow<List<UserMediaStateEntity>> =
+        dao.observeUserFavorites(profileId)
+
+    fun observeContinueWatching(profileId: String): Flow<List<UserMediaStateEntity>> =
+        dao.observeContinueWatching(profileId)
+
+    suspend fun clearPlaybackProgress(profileId: String, kind: String, itemId: String) =
+        dao.clearPlaybackProgress(profileId, kind, itemId)
 
     private fun toFtsQuery(raw: String): String {
         val tokens = raw.trim()
