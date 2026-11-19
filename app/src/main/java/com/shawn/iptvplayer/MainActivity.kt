@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -24,6 +25,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Lock
@@ -61,6 +64,7 @@ import com.shawn.iptvplayer.core.network.NetworkMonitor
 import com.shawn.iptvplayer.data.local.CatalogItemEntity
 import com.shawn.iptvplayer.data.local.CatalogSectionStateEntity
 import com.shawn.iptvplayer.data.remote.CatalogKind
+import com.shawn.iptvplayer.data.remote.EpgProgramme
 import com.shawn.iptvplayer.data.repository.CatalogRepository
 import com.shawn.iptvplayer.data.repository.CatalogSort
 import com.shawn.iptvplayer.ui.components.ChannelArtwork
@@ -140,6 +144,7 @@ fun ShawnApp() {
     var episodes by remember { mutableStateOf<List<XtreamEntry>>(emptyList()) }
     var playing by remember { mutableStateOf<XtreamEntry?>(null) }
     var playUrl by remember { mutableStateOf<String?>(null) }
+    var playingCatalogItem by remember { mutableStateOf<CatalogItemEntity?>(null) }
     var lastOnline by remember { mutableStateOf(true) }
 
     val online by networkMonitor.connectivity.collectAsStateWithLifecycle(initialValue = true)
@@ -149,6 +154,11 @@ fun ShawnApp() {
         else repository.observeSectionStates(profileId)
     }
     val sectionStates by sectionStatesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+
+    val continueWatchingFlow = remember(profileId) {
+        if (profileId == null) flowOf(emptyList()) else repository.observeContinueWatching(profileId)
+    }
+    val continueWatching by continueWatchingFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val activeKind = when (destination) {
         "LIVE TV" -> CatalogKind.LIVE
@@ -224,6 +234,8 @@ fun ShawnApp() {
     val itemFlow = remember(profileId, destination, committedSearch, searchKind, selectedCategory, sortOrder) {
         if (profileId == null) {
             flowOf(PagingData.empty<CatalogItemEntity>())
+        } else if (destination == "FAVORITES") {
+            repository.pageFavorites(profileId)
         } else if (destination == "SEARCH") {
             if (committedSearch.isBlank()) {
                 flowOf(PagingData.empty<CatalogItemEntity>())
@@ -265,6 +277,7 @@ fun ShawnApp() {
                             playing != null -> {
                                 playing = null
                                 playUrl = null
+                                playingCatalogItem = null
                             }
                             selectedSeries != null -> selectedSeries = null
                         }
@@ -304,7 +317,15 @@ fun ShawnApp() {
 
                     playing != null && playUrl != null -> PlayerScreen(
                         entry = playing!!,
-                        url = playUrl!!
+                        url = playUrl!!,
+                        item = playingCatalogItem,
+                        onPlaybackProgress = { position, duration ->
+                            val item = playingCatalogItem
+                            val id = profileId
+                            if (item != null && id != null) scope.launch {
+                                repository.updatePlaybackProgress(id, item, position, duration)
+                            }
+                        }
                     )
 
                     selectedSeries != null -> SeriesEpisodesScreen(
@@ -315,6 +336,7 @@ fun ShawnApp() {
                             if (credentials != null) {
                                 playing = episode
                                 playUrl = XtreamClient.streamUrl(credentials, episode)
+                                playingCatalogItem = null
                             }
                         },
                         onBack = { selectedSeries = null }
@@ -326,12 +348,42 @@ fun ShawnApp() {
                         status = status,
                         online = online,
                         busy = busy,
+                        continueWatching = continueWatching,
+                        onResumeItem = { item ->
+                            openCatalogItem(
+                                item = item, credentials = saved, scope = scope,
+                                onPlay = { entry, url -> playing = entry; playUrl = url; playingCatalogItem = item },
+                                onSeries = { series, list -> selectedSeries = series; episodes = list }
+                            )
+                        },
+                        onFavoriteChange = { item, favorite ->
+                            val id = profileId
+                            if (id != null) scope.launch { repository.setFavorite(id, item, favorite) }
+                        },
                         onOpenSection = { destination = it; selectedCategory = null },
                         onRefreshAll = {
                             val credentials = saved
                             if (credentials != null && !busy) scope.launch { refreshAll(credentials) }
                         },
                         onChangePlaylist = { connected = false }
+                    )
+
+                    destination == "FAVORITES" -> FavoritesScreen(
+                        items = pagedItems,
+                        busy = busy,
+                        credentials = saved,
+                        repository = repository,
+                        onFavoriteChange = { item, favorite ->
+                            val id = profileId
+                            if (id != null) scope.launch { repository.setFavorite(id, item, favorite) }
+                        },
+                        onItem = { item ->
+                            openCatalogItem(
+                                item = item, credentials = saved, scope = scope,
+                                onPlay = { entry, url -> playing = entry; playUrl = url; playingCatalogItem = item },
+                                onSeries = { series, list -> selectedSeries = series; episodes = list }
+                            )
+                        }
                     )
 
                     destination == "SEARCH" -> SearchScreen(
@@ -347,12 +399,18 @@ fun ShawnApp() {
                         onSort = { sortOrder = it },
                         items = pagedItems,
                         busy = busy,
+                        credentials = saved,
+                        repository = repository,
+                        onFavoriteChange = { item, favorite ->
+                            val id = profileId
+                            if (id != null) scope.launch { repository.setFavorite(id, item, favorite) }
+                        },
                         onItem = { item ->
                             openCatalogItem(
                                 item = item,
                                 credentials = saved,
                                 scope = scope,
-                                onPlay = { entry, url -> playing = entry; playUrl = url },
+                                onPlay = { entry, url -> playing = entry; playUrl = url; playingCatalogItem = item },
                                 onSeries = { series, list -> selectedSeries = series; episodes = list }
                             )
                         }
@@ -372,6 +430,12 @@ fun ShawnApp() {
                         items = pagedItems,
                         busy = busy,
                         sectionState = sectionStates.firstOrNull { it.kind == activeKind.apiName },
+                        credentials = saved,
+                        repository = repository,
+                        onFavoriteChange = { item, favorite ->
+                            val id = profileId
+                            if (id != null) scope.launch { repository.setFavorite(id, item, favorite) }
+                        },
                         onRefresh = {
                             val credentials = saved
                             if (credentials != null && !busy) {
@@ -982,7 +1046,8 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
         "LIVE TV" to Icons.Outlined.LiveTv,
         "MOVIES" to Icons.Outlined.Movie,
         "TV SERIES" to Icons.Outlined.VideoLibrary,
-        "SEARCH" to Icons.Outlined.Search
+        "SEARCH" to Icons.Outlined.Search,
+        "FAVORITES" to Icons.Filled.Favorite
     )
     NavigationBar(
         modifier = Modifier.fillMaxWidth(),
@@ -994,6 +1059,7 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
             val label = when (destination) {
                 "LIVE TV" -> "Live"
                 "TV SERIES" -> "Series"
+                "FAVORITES" -> "Saved"
                 else -> destination.lowercase().replaceFirstChar { it.uppercase() }
             }
             NavigationBarItem(
