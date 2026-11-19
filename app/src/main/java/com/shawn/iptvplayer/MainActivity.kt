@@ -136,20 +136,44 @@ fun ShawnApp() {
         committedSearch = searchText.trim()
     }
 
-    suspend fun refreshAll(credentials: PlaylistCredentials) {
-        busy = true
-        status = "Refreshing Live TV, Movies and Series…"
-        val results = repository.refreshAll(credentials)
+    suspend fun showRefreshResults(results: List<com.shawn.iptvplayer.data.remote.SectionRefreshResult>) {
         val successCount = results.count { it.success }
         val failed = results.filterNot { it.success }
         status = when {
+            results.isEmpty() -> "All catalogue sections are already cached."
             failed.isEmpty() -> "Catalogue refresh complete. " +
                 results.joinToString(" • ") { "${it.kind.apiName}: ${it.itemCount}" }
             successCount > 0 -> "Some sections loaded; other sections need attention. " +
                 failed.joinToString { "${it.kind.apiName}: ${it.message}" }
             else -> "Catalogue refresh failed. " + failed.joinToString { "${it.kind.apiName}: ${it.message}" }
         }
-        busy = false
+    }
+
+    suspend fun refreshAll(credentials: PlaylistCredentials) {
+        busy = true
+        status = "Refreshing Live TV, Movies and Series…"
+        try {
+            showRefreshResults(repository.refreshAll(credentials))
+        } catch (_: Exception) {
+            status = "Refresh failed. Your last saved catalogue has been kept."
+        } finally {
+            busy = false
+        }
+    }
+
+    suspend fun refreshMissing(credentials: PlaylistCredentials) {
+        val key = repository.profileId(credentials)
+        val missing = CatalogKind.entries.filterNot { repository.hasCatalog(key, it) }
+        if (missing.isEmpty()) return
+        busy = true
+        status = "Refreshing missing or previously failed sections…"
+        try {
+            showRefreshResults(repository.refreshSections(credentials, missing))
+        } catch (_: Exception) {
+            status = "Reconnect refresh failed. Your last saved catalogue has been kept."
+        } finally {
+            busy = false
+        }
     }
 
     // Restore the encrypted playlist and only fetch missing sections on a cold start.
@@ -160,17 +184,8 @@ fun ShawnApp() {
             val key = repository.profileId(credentials)
             val missing = CatalogKind.entries.filterNot { repository.hasCatalog(key, it) }
             if (missing.isNotEmpty() && online) {
-                busy = true
                 status = "Restoring your saved playlist and downloading missing sections…"
-                val results = repository.refreshAll(credentials)
-                val failed = results.filterNot { it.success }
-                status = if (failed.isEmpty()) {
-                    "Saved playlist restored. Content is ready."
-                } else {
-                    "Saved playlist restored. Some sections could not refresh: " +
-                        failed.joinToString { "${it.kind.apiName}: ${it.message}" }
-                }
-                busy = false
+                refreshMissing(credentials)
             } else {
                 status = if (online) "Saved playlist restored from this device."
                     else "Saved playlist is available offline. Waiting for network…"
@@ -183,7 +198,7 @@ fun ShawnApp() {
         if (online && !lastOnline) {
             val credentials = saved
             if (credentials != null && !busy) {
-                refreshAll(credentials)
+                refreshMissing(credentials)
             }
         }
         lastOnline = online
