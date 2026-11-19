@@ -1,0 +1,157 @@
+package com.shawn.iptvplayer.data.local
+
+import androidx.paging.PagingSource
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface CatalogDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertItems(items: List<CatalogItemEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCategories(categories: List<CatalogCategoryEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun setSectionState(state: CatalogSectionStateEntity)
+
+    @Query("""
+        SELECT * FROM catalog_section_state
+        WHERE profileId = :profileId
+        ORDER BY kind
+    """)
+    fun observeSectionStates(profileId: String): Flow<List<CatalogSectionStateEntity>>
+
+    @Query("""
+        SELECT * FROM catalog_section_state
+        WHERE profileId = :profileId AND kind = :kind
+        LIMIT 1
+    """)
+    suspend fun getSectionState(profileId: String, kind: String): CatalogSectionStateEntity?
+
+    @Query("""
+        SELECT * FROM catalog_section_state
+        WHERE profileId = :profileId AND kind = :kind
+        LIMIT 1
+    """)
+    fun observeSectionState(profileId: String, kind: String): Flow<CatalogSectionStateEntity?>
+
+    @Query("""
+        SELECT * FROM catalog_categories AS c
+        INNER JOIN catalog_section_state AS s
+            ON c.profileId = s.profileId
+            AND c.kind = s.kind
+            AND c.snapshotId = s.snapshotId
+        WHERE c.profileId = :profileId AND c.kind = :kind
+        ORDER BY c.name COLLATE NOCASE
+    """)
+    fun observeActiveCategories(profileId: String, kind: String): Flow<List<CatalogCategoryEntity>>
+
+    @Query("""
+        SELECT * FROM catalog_items AS i
+        INNER JOIN catalog_section_state AS s
+            ON i.profileId = s.profileId
+            AND i.kind = s.kind
+            AND i.snapshotId = s.snapshotId
+        WHERE i.profileId = :profileId
+            AND i.kind = :kind
+            AND (:categoryId IS NULL OR i.categoryId = :categoryId)
+        ORDER BY
+            CASE WHEN :sortOrder = 'AZ' THEN i.name END COLLATE NOCASE ASC,
+            CASE WHEN :sortOrder = 'ZA' THEN i.name END COLLATE NOCASE DESC,
+            CASE WHEN :sortOrder = 'RECENT' THEN i.addedTimestamp END DESC,
+            CASE WHEN :sortOrder = 'RATING' THEN i.rating END DESC,
+            CASE WHEN :sortOrder = 'YEAR' THEN i.year END DESC,
+            CASE WHEN :sortOrder = 'MOST_WATCHED' THEN i.viewCount END DESC,
+            i.sourceOrder ASC
+    """)
+    fun pageSection(
+        profileId: String,
+        kind: String,
+        categoryId: String?,
+        sortOrder: String
+    ): PagingSource<Int, CatalogItemEntity>
+
+    @Query("""
+        SELECT i.* FROM catalog_items AS i
+        INNER JOIN catalog_items_fts AS f ON i.rowid = f.rowid
+        INNER JOIN catalog_section_state AS s
+            ON i.profileId = s.profileId
+            AND i.kind = s.kind
+            AND i.snapshotId = s.snapshotId
+        WHERE catalog_items_fts MATCH :matchQuery
+            AND i.profileId = :profileId
+            AND (:kind IS NULL OR i.kind = :kind)
+            AND (:categoryId IS NULL OR i.categoryId = :categoryId)
+        ORDER BY
+            CASE WHEN :sortOrder = 'AZ' THEN i.name END COLLATE NOCASE ASC,
+            CASE WHEN :sortOrder = 'ZA' THEN i.name END COLLATE NOCASE DESC,
+            CASE WHEN :sortOrder = 'RECENT' THEN i.addedTimestamp END DESC,
+            CASE WHEN :sortOrder = 'RATING' THEN i.rating END DESC,
+            CASE WHEN :sortOrder = 'YEAR' THEN i.year END DESC,
+            CASE WHEN :sortOrder = 'MOST_WATCHED' THEN i.viewCount END DESC,
+            i.name COLLATE NOCASE ASC
+    """)
+    fun search(
+        profileId: String,
+        matchQuery: String,
+        kind: String?,
+        categoryId: String?,
+        sortOrder: String
+    ): PagingSource<Int, CatalogItemEntity>
+
+    @Query("""
+        DELETE FROM catalog_items
+        WHERE profileId = :profileId AND kind = :kind AND snapshotId = :snapshotId
+    """)
+    suspend fun deleteItemSnapshot(profileId: String, kind: String, snapshotId: String)
+
+    @Query("""
+        DELETE FROM catalog_categories
+        WHERE profileId = :profileId AND kind = :kind AND snapshotId = :snapshotId
+    """)
+    suspend fun deleteCategorySnapshot(profileId: String, kind: String, snapshotId: String)
+
+    @Query("""
+        DELETE FROM catalog_items
+        WHERE profileId = :profileId AND kind = :kind AND snapshotId != :activeSnapshotId
+    """)
+    suspend fun deleteOldItemSnapshots(profileId: String, kind: String, activeSnapshotId: String)
+
+    @Query("""
+        DELETE FROM catalog_categories
+        WHERE profileId = :profileId AND kind = :kind AND snapshotId != :activeSnapshotId
+    """)
+    suspend fun deleteOldCategorySnapshots(profileId: String, kind: String, activeSnapshotId: String)
+
+    @Query("""
+        SELECT COUNT(*) FROM catalog_items
+        WHERE profileId = :profileId AND kind = :kind AND snapshotId = :snapshotId
+    """)
+    suspend fun countSnapshot(profileId: String, kind: String, snapshotId: String): Long
+
+    @Query("""
+        UPDATE catalog_items
+        SET isFavorite = :favorite
+        WHERE profileId = :profileId AND kind = :kind AND itemId = :itemId
+    """)
+    suspend fun setFavorite(profileId: String, kind: String, itemId: String, favorite: Boolean)
+
+    @Query("""
+        SELECT * FROM catalog_items
+        WHERE profileId = :profileId AND isFavorite = 1
+        ORDER BY name COLLATE NOCASE
+    """)
+    fun observeFavorites(profileId: String): Flow<List<CatalogItemEntity>>
+
+    @Query("""
+        SELECT * FROM catalog_items
+        WHERE profileId = :profileId AND kind = :kind AND itemId = :itemId
+        ORDER BY snapshotId DESC
+        LIMIT 1
+    """)
+    suspend fun findItem(profileId: String, kind: String, itemId: String): CatalogItemEntity?
+}
