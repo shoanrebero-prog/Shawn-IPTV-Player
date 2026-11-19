@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Lock
@@ -143,6 +144,7 @@ fun ShawnApp() {
     var episodes by remember { mutableStateOf<List<XtreamEntry>>(emptyList()) }
     var playing by remember { mutableStateOf<XtreamEntry?>(null) }
     var playUrl by remember { mutableStateOf<String?>(null) }
+    var playerFullscreen by remember { mutableStateOf(false) }
     var lastOnline by remember { mutableStateOf(true) }
 
     val online by networkMonitor.connectivity.collectAsStateWithLifecycle(initialValue = true)
@@ -254,7 +256,7 @@ fun ShawnApp() {
                     .imePadding()
                     .padding(horizontal = 18.dp, vertical = 12.dp)
             ) {
-                AppHeader(
+                if (!playerFullscreen) AppHeader(
                     title = "SHAWN IPTV PLAYER",
                     showBack = playing != null || selectedSeries != null,
                     onBack = {
@@ -301,7 +303,8 @@ fun ShawnApp() {
 
                     playing != null && playUrl != null -> PlayerScreen(
                         entry = playing!!,
-                        url = playUrl!!
+                        url = playUrl!!,
+                        onFullscreenChange = { playerFullscreen = it }
                     )
 
                     selectedSeries != null -> SeriesEpisodesScreen(
@@ -396,7 +399,7 @@ fun ShawnApp() {
                     )
                 }
 
-                if (connected && playing == null && selectedSeries == null) {
+                if (!playerFullscreen && connected && playing == null && selectedSeries == null) {
                     Spacer(Modifier.height(8.dp))
                     BottomNavigationBar(
                         selected = destination,
@@ -408,9 +411,9 @@ fun ShawnApp() {
                     )
                 }
 
-                Spacer(Modifier.height(8.dp))
-                Text(
-                    "SHAWN IPTV PLAYER  •  VERSION 1.4.0",
+                if (!playerFullscreen) Spacer(Modifier.height(8.dp))
+                if (!playerFullscreen) Text(
+                    "SHAWN IPTV PLAYER  •  VERSION 1.5.0",
                     color = Color(0xFF8FA3AF),
                     fontSize = 10.sp,
                     textAlign = TextAlign.Center,
