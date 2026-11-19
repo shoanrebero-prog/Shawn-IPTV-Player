@@ -20,7 +20,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flatMapLatest
 
 enum class CatalogSort(val value: String, val label: String) {
     DEFAULT("DEFAULT", "Provider order"),
@@ -58,9 +57,10 @@ class CatalogRepository(context: Context) {
     suspend fun getSectionState(profileId: String, kind: CatalogKind): CatalogSectionStateEntity? =
         dao.getSectionState(profileId, kind.apiName)
 
-    suspend fun hasCatalog(profileId: String, kind: CatalogKind): Boolean =
-        dao.getSectionState(profileId, kind.apiName)?.status != null &&
-            dao.getSectionState(profileId, kind.apiName)?.status != "ERROR"
+    suspend fun hasCatalog(profileId: String, kind: CatalogKind): Boolean {
+        val state = dao.getSectionState(profileId, kind.apiName)
+        return state != null && state.status != "ERROR"
+    }
 
     fun observeCategories(profileId: String, kind: CatalogKind): Flow<List<CatalogCategoryEntity>> =
         dao.observeActiveCategories(profileId, kind.apiName)
