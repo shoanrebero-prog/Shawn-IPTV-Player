@@ -14,12 +14,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.PlayCircleOutline
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +53,9 @@ fun PosterCard(
     rating: Double,
     isHd: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isFavorite: Boolean = false,
+    onFavoriteClick: (() -> Unit)? = null
 ) {
     var imageFailed by remember(imageUrl) { mutableStateOf(imageUrl.isBlank()) }
 
@@ -87,6 +93,23 @@ fun PosterCard(
                         tint = Color(0xFF83B9D8),
                         modifier = Modifier.size(42.dp)
                     )
+                }
+
+                if (onFavoriteClick != null) {
+                    Surface(
+                        modifier = Modifier.align(Alignment.TopEnd).padding(5.dp),
+                        shape = RoundedCornerShape(50),
+                        color = Color(0xAA07131F)
+                    ) {
+                        IconButton(onClick = onFavoriteClick, modifier = Modifier.size(31.dp)) {
+                            Icon(
+                                imageVector = if (isFavorite) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder,
+                                contentDescription = if (isFavorite) "Remove from favourites" else "Add to favourites",
+                                tint = if (isFavorite) Color(0xFFFF7898) else Color.White,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
                 }
 
                 if (isHd) {
