@@ -3,6 +3,7 @@ package com.shawn.iptvplayer.data.local
 import androidx.paging.PagingSource
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.Transaction
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import kotlinx.coroutines.flow.Flow
@@ -163,25 +164,30 @@ interface CatalogDao {
     fun observeFavorites(profileId: String): Flow<List<CatalogItemEntity>>
 
 
-    @Query("""
-        INSERT INTO user_media_state
-            (profileId, kind, itemId, isFavorite, lastWatchedAt, resumePositionMs, durationMs, viewCount)
-        VALUES (:profileId, :kind, :itemId, :favorite, 0, 0, 0, 0)
-        ON CONFLICT(profileId, kind, itemId) DO UPDATE SET isFavorite = excluded.isFavorite
-    """)
-    suspend fun setUserFavorite(profileId: String, kind: String, itemId: String, favorite: Boolean)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun ensureUserState(state: UserMediaStateEntity)
 
     @Query("""
-        INSERT INTO user_media_state
-            (profileId, kind, itemId, isFavorite, lastWatchedAt, resumePositionMs, durationMs, viewCount)
-        VALUES (:profileId, :kind, :itemId, 0, :watchedAt, :positionMs, :durationMs, 1)
-        ON CONFLICT(profileId, kind, itemId) DO UPDATE SET
-            lastWatchedAt = excluded.lastWatchedAt,
-            resumePositionMs = excluded.resumePositionMs,
-            durationMs = excluded.durationMs,
-            viewCount = CASE WHEN :newPlayback = 1 THEN user_media_state.viewCount + 1 ELSE user_media_state.viewCount END
+        UPDATE user_media_state SET isFavorite = :favorite
+        WHERE profileId = :profileId AND kind = :kind AND itemId = :itemId
     """)
-    suspend fun recordPlaybackProgress(
+    suspend fun updateUserFavorite(profileId: String, kind: String, itemId: String, favorite: Boolean)
+
+    @Transaction
+    suspend fun setUserFavorite(profileId: String, kind: String, itemId: String, favorite: Boolean) {
+        ensureUserState(UserMediaStateEntity(profileId, kind, itemId))
+        updateUserFavorite(profileId, kind, itemId, favorite)
+    }
+
+    @Query("""
+        UPDATE user_media_state SET
+            lastWatchedAt = :watchedAt,
+            resumePositionMs = :positionMs,
+            durationMs = :durationMs,
+            viewCount = viewCount + CASE WHEN :newPlayback = 1 THEN 1 ELSE 0 END
+        WHERE profileId = :profileId AND kind = :kind AND itemId = :itemId
+    """)
+    suspend fun updatePlaybackProgress(
         profileId: String,
         kind: String,
         itemId: String,
@@ -190,6 +196,20 @@ interface CatalogDao {
         durationMs: Long,
         newPlayback: Boolean
     )
+
+    @Transaction
+    suspend fun recordPlaybackProgress(
+        profileId: String,
+        kind: String,
+        itemId: String,
+        watchedAt: Long,
+        positionMs: Long,
+        durationMs: Long,
+        newPlayback: Boolean
+    ) {
+        ensureUserState(UserMediaStateEntity(profileId, kind, itemId))
+        updatePlaybackProgress(profileId, kind, itemId, watchedAt, positionMs, durationMs, newPlayback)
+    }
 
     @Query("""
         SELECT * FROM user_media_state
