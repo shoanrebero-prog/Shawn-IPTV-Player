@@ -87,13 +87,16 @@ interface CatalogDao {
             AND (:kind IS NULL OR i.kind = :kind)
             AND (:categoryId IS NULL OR i.categoryId = :categoryId)
         ORDER BY
+            CASE WHEN :kind IS NULL THEN
+                CASE i.kind WHEN 'LIVE' THEN 0 WHEN 'MOVIE' THEN 1 WHEN 'SERIES' THEN 2 ELSE 9 END
+                ELSE 0 END ASC,
             CASE WHEN :sortOrder = 'AZ' THEN i.name END COLLATE NOCASE ASC,
             CASE WHEN :sortOrder = 'ZA' THEN i.name END COLLATE NOCASE DESC,
             CASE WHEN :sortOrder = 'RECENT' THEN i.addedTimestamp END DESC,
             CASE WHEN :sortOrder = 'RATING' THEN i.rating END DESC,
             CASE WHEN :sortOrder = 'YEAR' THEN i.year END DESC,
             CASE WHEN :sortOrder = 'MOST_WATCHED' THEN i.viewCount END DESC,
-            i.name COLLATE NOCASE ASC
+            i.sourceOrder ASC
     """)
     fun search(
         profileId: String,
