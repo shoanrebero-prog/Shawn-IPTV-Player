@@ -54,9 +54,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.paging.LoadState
 import androidx.paging.PagingData
 import androidx.paging.compose.collectAsLazyPagingItems
-import androidx.media3.common.MediaItem as PlayerMediaItem
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.ui.PlayerView
 import com.shawn.iptvplayer.core.network.NetworkMonitor
 import com.shawn.iptvplayer.data.local.CatalogItemEntity
 import com.shawn.iptvplayer.data.local.CatalogSectionStateEntity
@@ -67,6 +64,10 @@ import com.shawn.iptvplayer.ui.components.ChannelArtwork
 import com.shawn.iptvplayer.ui.components.PosterCard
 import com.shawn.iptvplayer.ui.components.ShawnHeroBanner
 import com.shawn.iptvplayer.ui.theme.ShawnTheme
+import com.shawn.iptvplayer.playback.PlayerEngine
+import com.shawn.iptvplayer.playback.PlayerEnginePreferences
+import com.shawn.iptvplayer.playback.PlayerSettingsScreen
+import com.shawn.iptvplayer.playback.ShawnPlayerScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -127,6 +128,7 @@ fun ShawnApp() {
         )
     }
     var destination by remember { mutableStateOf("HOME") }
+    var playerEngine by remember { mutableStateOf(PlayerEnginePreferences.load(context)) }
     var searchText by remember { mutableStateOf("") }
     var committedSearch by remember { mutableStateOf("") }
     var searchKind by remember { mutableStateOf<CatalogKind?>(null) }
@@ -258,7 +260,7 @@ fun ShawnApp() {
             ) {
                 AppHeader(
                     title = "SHAWN IPTV PLAYER",
-                    showBack = playing != null || selectedSeries != null,
+                    showBack = playing != null || selectedSeries != null || destination == "SETTINGS",
                     onBack = {
                         when {
                             playing != null -> {
@@ -266,6 +268,7 @@ fun ShawnApp() {
                                 playUrl = null
                             }
                             selectedSeries != null -> selectedSeries = null
+                            destination == "SETTINGS" -> destination = "HOME"
                         }
                     }
                 )
@@ -301,9 +304,13 @@ fun ShawnApp() {
                         }
                     )
 
-                    playing != null && playUrl != null -> PlayerScreen(
+                    playing != null && playUrl != null -> ShawnPlayerScreen(
                         entry = playing!!,
-                        url = playUrl!!
+                        url = playUrl!!,
+                        preferredEngine = playerEngine,
+                        onVlcFallback = {
+                            status = "VLC could not play this stream. Media3 is being used for this playback."
+                        }
                     )
 
                     selectedSeries != null -> SeriesEpisodesScreen(
@@ -330,7 +337,16 @@ fun ShawnApp() {
                             val credentials = saved
                             if (credentials != null && !busy) scope.launch { refreshAll(credentials) }
                         },
-                        onChangePlaylist = { connected = false }
+                        onChangePlaylist = { connected = false },
+                        onOpenSettings = { destination = "SETTINGS" }
+                    )
+
+                    destination == "SETTINGS" -> PlayerSettingsScreen(
+                        engine = playerEngine,
+                        onEngineSelected = { selected ->
+                            playerEngine = selected
+                            PlayerEnginePreferences.save(context, selected)
+                        }
                     )
 
                     destination == "SEARCH" -> SearchScreen(
@@ -394,7 +410,7 @@ fun ShawnApp() {
                     )
                 }
 
-                if (connected && playing == null && selectedSeries == null) {
+                if (connected && playing == null && selectedSeries == null && destination != "SETTINGS") {
                     Spacer(Modifier.height(8.dp))
                     BottomNavigationBar(
                         selected = destination,
@@ -408,7 +424,7 @@ fun ShawnApp() {
 
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "SHAWN IPTV PLAYER  •  VERSION 1.3.0",
+                    "SHAWN IPTV PLAYER  •  VERSION 1.4.0",
                     color = Color(0xFF8FA3AF),
                     fontSize = 10.sp,
                     textAlign = TextAlign.Center,
@@ -549,7 +565,8 @@ private fun ColumnScope.HomeScreen(
     busy: Boolean,
     onOpenSection: (String) -> Unit,
     onRefreshAll: () -> Unit,
-    onChangePlaylist: () -> Unit
+    onChangePlaylist: () -> Unit,
+    onOpenSettings: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth().weight(1f),
@@ -596,8 +613,15 @@ private fun ColumnScope.HomeScreen(
             }
         }
         item {
-            OutlinedButton(onClick = onChangePlaylist, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+            OutlinedButton(onClick = onOpenSettings, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                 Icon(Icons.Outlined.Settings, contentDescription = null, tint = Muted)
+                Spacer(Modifier.width(8.dp))
+                Text("PLAYER SETTINGS", color = TextPrimary)
+            }
+        }
+        item {
+            OutlinedButton(onClick = onChangePlaylist, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
+                Icon(Icons.Outlined.PlaylistAdd, contentDescription = null, tint = Muted)
                 Spacer(Modifier.width(8.dp))
                 Text("CHANGE PLAYLIST", color = TextPrimary)
             }
@@ -1044,33 +1068,6 @@ private fun ColumnScope.SeriesEpisodesScreen(
             }
         }
     }
-}
-
-@Composable
-private fun PlayerScreen(entry: XtreamEntry, url: String) {
-    val context = LocalContext.current
-    val exoPlayer = remember(url) {
-        ExoPlayer.Builder(context).build().apply {
-            setMediaItem(PlayerMediaItem.fromUri(url))
-            prepare()
-            playWhenReady = true
-        }
-    }
-    DisposableEffect(exoPlayer) { onDispose { exoPlayer.release() } }
-    Text(entry.name, color = TextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-    Spacer(Modifier.height(12.dp))
-    AndroidView(
-        factory = { ctx ->
-            PlayerView(ctx).apply {
-                setPlayer(exoPlayer)
-                useController = true
-            }
-        },
-        modifier = Modifier.fillMaxWidth().height(250.dp).background(Color.Black)
-    )
-    Spacer(Modifier.height(12.dp))
-    Text("Playback uses Media3 in this phase. VLC engine and advanced controls are scheduled for Phase C.",
-        color = Muted, fontSize = 12.sp)
 }
 
 @Composable

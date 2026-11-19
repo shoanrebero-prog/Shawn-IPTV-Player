@@ -2,28 +2,28 @@
 
 Native Android IPTV player built with Kotlin and Jetpack Compose, using the Xtream Codes Player API.
 
-## Phase B UI refresh — version 1.3.0
-- Refreshed dark Material 3 theme and branded home hero.
-- Redesigned login panel and playlist entry fields.
-- Material icon navigation and clearer action controls.
-- Adaptive poster grid for movies and series.
-- Lazy-loaded posters and channel artwork with Coil 3.
-- Edge-to-edge system bars with safe drawing and IME insets.
-- Branded adaptive launcher icon and splash screen.
-- Kept the existing encrypted playlist store and Room-backed Xtream catalogue.
+## Phase C — VLC-class playback (version 1.4.0)
+- Premium Midnight Blue Material 3 UI remains the active design.
+- LibVLC 3.7.7 is the primary playback engine.
+- Existing Media3/ExoPlayer is retained as a per-stream automatic fallback and can be selected manually in Player Settings.
+- Hardware decoding is requested through LibVLC's automatic device-aware decoder selection, allowing software fallback where hardware decode is unavailable.
+- Playback controls include play/pause, ±10-second seek, seek bar and speed from 0.25× to 4×.
+- VLC aspect modes: Fit, Fill, 16:9, 4:3 and Stretch.
+- VLC embedded audio and subtitle track selection.
+- Gestures: horizontal swipe to seek, left vertical swipe for brightness, right vertical swipe for volume, double-tap ±10 seconds, long-press 2×, pinch to zoom.
+- VLC errors automatically switch the current playback to Media3 without changing the saved engine preference.
+- Player engine choice is persisted in device preferences.
+- Xtream login, encrypted playlist storage, Room catalogue, FTS search and Paging remain unchanged.
 
-## Catalogue and data
-- Room database with FTS4 indexed search and Paging 3.
-- Streaming catalogue ingestion in batches.
-- Independent Live TV, Movies and Series section refresh.
-- Per-section status and retry support.
+## Compatibility
+- Kotlin + Jetpack Compose.
+- Minimum Android API 23; compile/target SDK 35.
+- Package name remains `com.shawn.iptvplayer`.
+- Android TV D-pad/TV layout refinement remains a follow-up test item.
+- Samsung Tizen TVs need a separate Tizen application; Android APKs do not install natively on Tizen.
 
 ## Build
-GitHub Actions builds a debug APK on pushes to `main` and `phase-b/**`. Open **Actions**, select the latest successful **Build SHAWN IPTV PLAYER APK** run, and download the APK artifact.
+GitHub Actions builds a debug APK on pushes to `main`, `phase-b/**` and `phase-c/**`. Open **Actions**, select the latest successful **Build SHAWN IPTV PLAYER APK** run, and download the APK artifact.
 
-## Notes
-- Phase B is a UI and artwork stage. The advanced libVLC player and gesture controls remain planned for Phase C.
-- Coil uses the provider's supplied image URLs; providers without artwork will show a local placeholder.
-- Samsung Smart TVs use Tizen and require a separate Tizen application. Android APKs do not install natively on Tizen TVs.
-
-Use only subscriptions and media streams you are authorized to access.
+## Licensing
+LibVLC Android bindings are distributed under LGPL 2.1; review and include the required notices and corresponding source-offer materials when distributing the app. Media and streams should be used only where authorized.
