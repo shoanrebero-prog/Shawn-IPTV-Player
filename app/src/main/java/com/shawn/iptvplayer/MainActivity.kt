@@ -844,7 +844,7 @@ private fun PlayerScreen(entry: XtreamEntry, url: String) {
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {
-                this.player = exoPlayer
+                setPlayer(exoPlayer)
                 useController = true
             }
         },
