@@ -56,6 +56,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -160,6 +161,8 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String, onFullscree
             onFullscreenChange(false)
         }
     }
+
+    BackHandler(enabled = fullscreen) { fullscreen = false }
 
     fun chooseEngine(engine: PlayerEngine) {
         preferredEngine = engine
