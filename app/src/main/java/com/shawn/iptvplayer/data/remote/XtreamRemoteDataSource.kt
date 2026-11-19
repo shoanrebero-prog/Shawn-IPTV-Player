@@ -16,6 +16,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.dnsoverhttps.DnsOverHttps
 import okhttp3.Dns
+import android.util.Base64
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -40,6 +41,13 @@ data class SectionRefreshResult(
     val itemCount: Long = 0,
     val categoryCount: Int = 0,
     val message: String = ""
+)
+
+data class EpgProgramme(
+    val title: String,
+    val description: String,
+    val startTimestamp: Long,
+    val stopTimestamp: Long
 )
 
 class XtreamRemoteDataSource {
@@ -140,6 +148,65 @@ class XtreamRemoteDataSource {
             }
         }
 
+
+    suspend fun getShortEpg(
+        credentials: PlaylistCredentials,
+        streamId: String,
+        limit: Int = 2
+    ): List<EpgProgramme> = withContext(Dispatchers.IO) {
+        executeWithRetry("short EPG") {
+            val url = apiUrl(credentials, "get_short_epg").toHttpUrl().newBuilder()
+                .addQueryParameter("stream_id", streamId)
+                .addQueryParameter("limit", limit.coerceIn(1, 10).toString())
+                .build()
+            val request = Request.Builder()
+                .url(url)
+                .header("User-Agent", "SHAWN IPTV PLAYER/1.4")
+                .build()
+            http.newCall(request).execute().use { response ->
+                val body = response.body?.string().orEmpty()
+                checkHttp(response, body)
+                val root = runCatching { JSONObject(body) }.getOrElse {
+                    throw NonRetryableApiException("Provider returned an invalid EPG response.")
+                }
+                val array = root.optJSONArray("epg_listings")
+                    ?: root.optJSONArray("data")
+                    ?: JSONArray()
+                buildList {
+                    for (index in 0 until array.length()) {
+                        val item = array.optJSONObject(index) ?: continue
+                        val start = item.optString("start_timestamp").toLongOrNull()
+                            ?: item.optString("start_time").toLongOrNull()
+                            ?: 0L
+                        val stop = item.optString("stop_timestamp").toLongOrNull()
+                            ?: item.optString("end_timestamp").toLongOrNull()
+                            ?: 0L
+                        if (start <= 0L || stop <= start) continue
+                        add(
+                            EpgProgramme(
+                                title = decodeEpgText(item.optString("title")).ifBlank { "Programme" },
+                                description = decodeEpgText(item.optString("description")),
+                                startTimestamp = start,
+                                stopTimestamp = stop
+                            )
+                        )
+                    }
+                }.sortedBy { it.startTimestamp }.take(limit.coerceIn(1, 10))
+            }
+        }
+    }
+
+    private fun decodeEpgText(value: String): String {
+        if (value.isBlank()) return ""
+        val decoded = runCatching {
+            String(Base64.decode(value, Base64.DEFAULT), Charsets.UTF_8)
+        }.getOrNull() ?: return value
+        return if (decoded.isNotBlank() &&
+            decoded.any { it.isLetterOrDigit() } &&
+            decoded.none { it == '\\u0000' || it == '\\uFFFD' }
+        ) decoded else value
+    }
+
     suspend fun refreshSection(
         credentials: PlaylistCredentials,
         profileId: String,
@@ -163,6 +230,8 @@ class XtreamRemoteDataSource {
                 onProgress = onProgress
             )
 
+            // Preserve user choices and playback progress when a provider refresh replaces the snapshot.
+            dao.copyPersonalStateToSnapshot(profileId, kind.apiName, snapshotId)
             dao.setSectionState(
                 com.shawn.iptvplayer.data.local.CatalogSectionStateEntity(
                     profileId = profileId,

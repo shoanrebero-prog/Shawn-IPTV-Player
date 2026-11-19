@@ -11,6 +11,7 @@ import com.shawn.iptvplayer.data.local.CatalogDatabase
 import com.shawn.iptvplayer.data.local.CatalogItemEntity
 import com.shawn.iptvplayer.data.local.CatalogSectionStateEntity
 import com.shawn.iptvplayer.data.remote.AuthenticationResult
+import com.shawn.iptvplayer.data.remote.EpgProgramme
 import com.shawn.iptvplayer.data.remote.CatalogKind
 import com.shawn.iptvplayer.data.remote.SectionRefreshResult
 import com.shawn.iptvplayer.data.remote.XtreamRemoteDataSource
@@ -21,6 +22,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
+import java.util.concurrent.ConcurrentHashMap
 
 enum class CatalogSort(val value: String, val label: String) {
     DEFAULT("DEFAULT", "Provider order"),
@@ -36,6 +38,7 @@ class CatalogRepository(context: Context) {
     private val database = CatalogDatabase.getInstance(context)
     private val dao = database.catalogDao()
     private val remote = XtreamRemoteDataSource()
+    private val epgCache = ConcurrentHashMap<String, Pair<Long, List<EpgProgramme>>>()
 
     suspend fun authenticateAndSave(credentials: PlaylistCredentials): AuthenticationResult {
         val result = remote.authenticate(credentials)
@@ -143,6 +146,53 @@ class CatalogRepository(context: Context) {
 
     fun observeFavorites(profileId: String): Flow<List<CatalogItemEntity>> =
         dao.observeFavorites(profileId)
+
+    fun pageFavorites(profileId: String): Flow<PagingData<CatalogItemEntity>> =
+        Pager(
+            config = PagingConfig(
+                pageSize = 60,
+                prefetchDistance = 30,
+                initialLoadSize = 120,
+                enablePlaceholders = false,
+                maxSize = 360
+            ),
+            pagingSourceFactory = { dao.pageFavorites(profileId) }
+        ).flow
+
+    fun observeContinueWatching(profileId: String): Flow<List<CatalogItemEntity>> =
+        dao.observeContinueWatching(profileId)
+
+    suspend fun updatePlaybackProgress(
+        profileId: String,
+        item: CatalogItemEntity,
+        positionMs: Long,
+        durationMs: Long
+    ) {
+        if (item.kind == "LIVE" || durationMs <= 0L || positionMs <= 0L) return
+        val completed = positionMs >= (durationMs - 15_000L).coerceAtLeast(1L) ||
+            positionMs.toDouble() / durationMs.toDouble() >= 0.95
+        dao.updatePlaybackProgress(
+            profileId = profileId,
+            kind = item.kind,
+            itemId = item.itemId,
+            positionMs = positionMs,
+            durationMs = durationMs,
+            watchedAt = System.currentTimeMillis(),
+            completed = completed
+        )
+    }
+
+    suspend fun getShortEpg(
+        credentials: PlaylistCredentials,
+        streamId: String
+    ): List<EpgProgramme> {
+        val key = "${profileId(credentials)}:$streamId"
+        val now = System.currentTimeMillis()
+        epgCache[key]?.takeIf { it.first > now }?.let { return it.second }
+        val programmes = remote.getShortEpg(credentials, streamId, 2)
+        epgCache[key] = (now + 90_000L) to programmes
+        return programmes
+    }
 
     private fun toFtsQuery(raw: String): String {
         val tokens = raw.trim()

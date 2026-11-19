@@ -156,11 +156,115 @@ interface CatalogDao {
     suspend fun setFavorite(profileId: String, kind: String, itemId: String, favorite: Boolean)
 
     @Query("""
-        SELECT * FROM catalog_items
-        WHERE profileId = :profileId AND isFavorite = 1
-        ORDER BY name COLLATE NOCASE
+        SELECT i.* FROM catalog_items AS i
+        INNER JOIN catalog_section_state AS s
+            ON i.profileId = s.profileId
+            AND i.kind = s.kind
+            AND i.snapshotId = s.snapshotId
+        WHERE i.profileId = :profileId AND i.isFavorite = 1
+        ORDER BY i.name COLLATE NOCASE
     """)
     fun observeFavorites(profileId: String): Flow<List<CatalogItemEntity>>
+
+    @Query("""
+        SELECT i.* FROM catalog_items AS i
+        INNER JOIN catalog_section_state AS s
+            ON i.profileId = s.profileId
+            AND i.kind = s.kind
+            AND i.snapshotId = s.snapshotId
+        WHERE i.profileId = :profileId AND i.isFavorite = 1
+        ORDER BY i.name COLLATE NOCASE
+    """)
+    fun pageFavorites(profileId: String): PagingSource<Int, CatalogItemEntity>
+
+    @Query("""
+        SELECT i.* FROM catalog_items AS i
+        INNER JOIN catalog_section_state AS s
+            ON i.profileId = s.profileId
+            AND i.kind = s.kind
+            AND i.snapshotId = s.snapshotId
+        WHERE i.profileId = :profileId
+            AND i.kind IN ('MOVIE', 'SERIES')
+            AND i.isWatched = 0
+            AND i.resumePositionMs > 0
+            AND (i.durationMs = 0 OR i.resumePositionMs < i.durationMs)
+        ORDER BY i.lastWatchedAt DESC
+        LIMIT 24
+    """)
+    fun observeContinueWatching(profileId: String): Flow<List<CatalogItemEntity>>
+
+    @Query("""
+        UPDATE catalog_items
+        SET resumePositionMs = CASE WHEN :completed THEN 0 ELSE :positionMs END,
+            durationMs = :durationMs,
+            lastWatchedAt = :watchedAt,
+            isWatched = CASE WHEN :completed THEN 1 ELSE isWatched END,
+            viewCount = CASE WHEN :completed AND isWatched = 0 THEN viewCount + 1 ELSE viewCount END
+        WHERE profileId = :profileId AND kind = :kind AND itemId = :itemId
+    """)
+    suspend fun updatePlaybackProgress(
+        profileId: String,
+        kind: String,
+        itemId: String,
+        positionMs: Long,
+        durationMs: Long,
+        watchedAt: Long,
+        completed: Boolean
+    )
+
+    @Query("""
+        UPDATE catalog_items
+        SET isFavorite = COALESCE((
+                SELECT old.isFavorite FROM catalog_items AS old
+                WHERE old.profileId = catalog_items.profileId
+                    AND old.kind = catalog_items.kind
+                    AND old.itemId = catalog_items.itemId
+                    AND old.snapshotId != :newSnapshotId
+                ORDER BY old.snapshotId DESC LIMIT 1
+            ), isFavorite),
+            isWatched = COALESCE((
+                SELECT old.isWatched FROM catalog_items AS old
+                WHERE old.profileId = catalog_items.profileId
+                    AND old.kind = catalog_items.kind
+                    AND old.itemId = catalog_items.itemId
+                    AND old.snapshotId != :newSnapshotId
+                ORDER BY old.snapshotId DESC LIMIT 1
+            ), isWatched),
+            lastWatchedAt = COALESCE((
+                SELECT old.lastWatchedAt FROM catalog_items AS old
+                WHERE old.profileId = catalog_items.profileId
+                    AND old.kind = catalog_items.kind
+                    AND old.itemId = catalog_items.itemId
+                    AND old.snapshotId != :newSnapshotId
+                ORDER BY old.snapshotId DESC LIMIT 1
+            ), lastWatchedAt),
+            resumePositionMs = COALESCE((
+                SELECT old.resumePositionMs FROM catalog_items AS old
+                WHERE old.profileId = catalog_items.profileId
+                    AND old.kind = catalog_items.kind
+                    AND old.itemId = catalog_items.itemId
+                    AND old.snapshotId != :newSnapshotId
+                ORDER BY old.snapshotId DESC LIMIT 1
+            ), resumePositionMs),
+            durationMs = COALESCE((
+                SELECT old.durationMs FROM catalog_items AS old
+                WHERE old.profileId = catalog_items.profileId
+                    AND old.kind = catalog_items.kind
+                    AND old.itemId = catalog_items.itemId
+                    AND old.snapshotId != :newSnapshotId
+                ORDER BY old.snapshotId DESC LIMIT 1
+            ), durationMs),
+            viewCount = COALESCE((
+                SELECT old.viewCount FROM catalog_items AS old
+                WHERE old.profileId = catalog_items.profileId
+                    AND old.kind = catalog_items.kind
+                    AND old.itemId = catalog_items.itemId
+                    AND old.snapshotId != :newSnapshotId
+                ORDER BY old.snapshotId DESC LIMIT 1
+            ), viewCount)
+        WHERE profileId = :profileId AND kind = :kind AND snapshotId = :newSnapshotId
+    """)
+    suspend fun copyPersonalStateToSnapshot(profileId: String, kind: String, newSnapshotId: String): Int
 
     @Query("""
         SELECT * FROM catalog_items
