@@ -40,6 +40,18 @@ interface CatalogDao {
     fun observeSectionState(profileId: String, kind: String): Flow<CatalogSectionStateEntity?>
 
     @Query("""
+        UPDATE catalog_section_state
+        SET status = 'ERROR', errorMessage = :errorMessage, lastSyncedAt = :failedAt
+        WHERE profileId = :profileId AND kind = :kind
+    """)
+    suspend fun markSectionError(
+        profileId: String,
+        kind: String,
+        errorMessage: String,
+        failedAt: Long
+    ): Int
+
+    @Query("""
         SELECT c.* FROM catalog_categories AS c
         INNER JOIN catalog_section_state AS s
             ON c.profileId = s.profileId
