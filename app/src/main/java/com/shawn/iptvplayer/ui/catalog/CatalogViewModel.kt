@@ -24,6 +24,8 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import java.util.concurrent.CopyOnWriteArrayList
 
 data class CatalogueRefreshState(
     val busy: Boolean = false,
@@ -53,6 +55,12 @@ class CatalogViewModel(application: Application) : AndroidViewModel(application)
     private val _kind = MutableStateFlow<CatalogKind?>(null)
     private val _categoryId = MutableStateFlow<String?>(null)
     private val _sort = MutableStateFlow(CatalogSort.DEFAULT)
+
+    init {
+        repository.savedPlaylist()?.let { credentials ->
+            _profileId.value = repository.profileId(credentials)
+        }
+    }
 
     val sectionStates: StateFlow<List<CatalogSectionStateEntity>> =
         _profileId.flatMapLatest { id ->
@@ -124,7 +132,7 @@ class CatalogViewModel(application: Application) : AndroidViewModel(application)
                 totalSections = CatalogKind.entries.size
             )
 
-            val results = mutableListOf<SectionRefreshResult>()
+            val results = CopyOnWriteArrayList<SectionRefreshResult>()
             try {
                 val completed = repository.refreshAll(credentials) { result ->
                     results.add(result)
@@ -144,6 +152,7 @@ class CatalogViewModel(application: Application) : AndroidViewModel(application)
                     lastResults = completed
                 )
             } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 _refreshState.value = _refreshState.value.copy(
                     busy = false,
                     message = error.message ?: "Catalogue refresh failed."
