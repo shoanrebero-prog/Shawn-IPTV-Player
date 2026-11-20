@@ -15,7 +15,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CatalogSectionStateEntity::class,
         UserMediaStateEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class CatalogDatabase : RoomDatabase() {
@@ -51,6 +51,16 @@ abstract class CatalogDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE user_media_state ADD COLUMN mediaName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_media_state ADD COLUMN iconUrl TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_media_state ADD COLUMN categoryName TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE user_media_state ADD COLUMN extension TEXT NOT NULL DEFAULT 'mp4'")
+                db.execSQL("ALTER TABLE user_media_state ADD COLUMN season TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
         @Volatile
         private var INSTANCE: CatalogDatabase? = null
 
@@ -62,7 +72,7 @@ abstract class CatalogDatabase : RoomDatabase() {
                     "shawn_catalog.db"
                 )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }
