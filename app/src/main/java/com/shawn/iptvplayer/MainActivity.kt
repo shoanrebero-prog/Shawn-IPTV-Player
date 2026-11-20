@@ -142,7 +142,7 @@ fun ShawnApp() {
     var episodes by remember { mutableStateOf<List<XtreamEntry>>(emptyList()) }
     var playing by remember { mutableStateOf<XtreamEntry?>(null) }
     var playUrl by remember { mutableStateOf<String?>(null) }
-    var initialResumePositionMs by remember(playing?.id) { mutableLongStateOf(0L) }
+    var initialResumePositionMs by remember { mutableLongStateOf(0L) }
     var lastPersistedProgressMs by remember(playing?.id) { mutableLongStateOf(-5000L) }
     var playbackCounted by remember(playing?.id) { mutableStateOf(false) }
     var playerFullscreen by remember { mutableStateOf(false) }
@@ -320,7 +320,7 @@ fun ShawnApp() {
                             val entry = playing
                             val key = profileId
                             if (entry != null && key != null && entry.kind == MediaKind.MOVIE &&
-                                (position - lastPersistedProgressMs >= 5000L ||
+                                (kotlin.math.abs(position - lastPersistedProgressMs) >= 5000L ||
                                     (!isPlaying && position != lastPersistedProgressMs))
                             ) {
                                 lastPersistedProgressMs = position
