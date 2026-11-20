@@ -64,6 +64,7 @@ import androidx.media3.ui.PlayerView
 import com.shawn.iptvplayer.core.network.NetworkMonitor
 import com.shawn.iptvplayer.data.local.CatalogItemEntity
 import com.shawn.iptvplayer.data.local.CatalogSectionStateEntity
+import com.shawn.iptvplayer.data.local.UserMediaStateEntity
 import com.shawn.iptvplayer.data.remote.CatalogKind
 import com.shawn.iptvplayer.data.repository.CatalogRepository
 import com.shawn.iptvplayer.data.repository.CatalogSort
@@ -1171,14 +1172,18 @@ private fun ColumnScope.PersonalLibraryScreen(
     emptyMessage: String,
     onItem: (CatalogItemEntity) -> Unit,
     onRemoveFavorite: ((CatalogItemEntity) -> Unit)? = null,
-    onClearProgress: ((CatalogItemEntity) -> Unit)? = null
+    onClearProgress: ((CatalogItemEntity) -> Unit)? = null,
+    episodeItems: List<UserMediaStateEntity> = emptyList(),
+    onEpisode: (UserMediaStateEntity) -> Unit = {},
+    onClearEpisode: (UserMediaStateEntity) -> Unit = {},
+    onClearAllProgress: (() -> Unit)? = null
 ) {
     Column(Modifier.fillMaxWidth().weight(1f)) {
         Text(title, color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(subtitle, color = Muted, fontSize = 11.sp)
         Spacer(Modifier.height(14.dp))
-        if (items.isEmpty()) {
+        if (items.isEmpty() && episodeItems.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = Color(0xFF7297AD), modifier = Modifier.size(42.dp))
@@ -1187,6 +1192,11 @@ private fun ColumnScope.PersonalLibraryScreen(
                 }
             }
         } else {
+            if (onClearAllProgress != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    TextButton(onClick = onClearAllProgress) { Text("CLEAR ALL HISTORY", color = Warning, fontSize = 10.sp) }
+                }
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1216,6 +1226,28 @@ private fun ColumnScope.PersonalLibraryScreen(
                                 }
                             }
                             else -> Icon(Icons.Outlined.PlaylistAdd, contentDescription = "Open item", tint = Blue)
+                        }
+                    }
+                }
+                if (episodeItems.isNotEmpty()) {
+                    item(key = "episode-history-heading") {
+                        Text("SERIES EPISODES", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    items(episodeItems, key = { "EPISODE:${it.itemId}" }) { episode ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp))
+                                .clickable { onEpisode(episode) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ChannelArtwork(imageUrl = episode.iconUrl)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(episode.mediaName.ifBlank { "Episode ${episode.itemId}" }, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
+                                Text("Season ${episode.season} • ${formatPlayerTime(episode.resumePositionMs)} saved", color = Muted, fontSize = 10.sp)
+                            }
+                            IconButton(onClick = { onClearEpisode(episode) }) {
+                                Icon(Icons.Outlined.Delete, contentDescription = "Remove episode history", tint = Muted)
+                            }
                         }
                     }
                 }
