@@ -21,8 +21,9 @@ class EpgRefreshWorker(
 ) : CoroutineWorker(appContext, params) {
     override suspend fun doWork(): Result {
         val profileId = inputData.getString(KEY_PROFILE_ID).orEmpty()
-        val sourceUrl = inputData.getString(KEY_SOURCE_URL).orEmpty()
-        if (profileId.isBlank() || sourceUrl.isBlank()) return Result.failure()
+        if (profileId.isBlank()) return Result.failure()
+        val sourceUrl = EpgSourceStore.load(applicationContext, profileId)
+        if (sourceUrl.isBlank()) return Result.failure()
 
         return try {
             val dao = CatalogDatabase.getInstance(applicationContext).catalogDao()
@@ -39,15 +40,14 @@ class EpgRefreshWorker(
 
     companion object {
         const val KEY_PROFILE_ID = "profile_id"
-        const val KEY_SOURCE_URL = "source_url"
     }
 }
 
 object EpgRefreshScheduler {
     private fun workName(profileId: String) = "epg-refresh-$profileId"
 
-    fun schedule(context: Context, profileId: String, sourceUrl: String) {
-        if (profileId.isBlank() || sourceUrl.isBlank()) return
+    fun schedule(context: Context, profileId: String) {
+        if (profileId.isBlank()) return
         val request = PeriodicWorkRequestBuilder<EpgRefreshWorker>(12, TimeUnit.HOURS)
             .setConstraints(
                 Constraints.Builder()
@@ -57,7 +57,6 @@ object EpgRefreshScheduler {
             .setInputData(
                 Data.Builder()
                     .putString(EpgRefreshWorker.KEY_PROFILE_ID, profileId)
-                    .putString(EpgRefreshWorker.KEY_SOURCE_URL, sourceUrl)
                     .build()
             )
             .build()
