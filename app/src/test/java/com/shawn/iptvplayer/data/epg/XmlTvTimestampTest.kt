@@ -22,6 +22,8 @@ class XmlTvTimestampTest {
     fun rejectsBlankAndMalformedTimestamps() {
         assertEquals(0L, XmlTvTimestamp.parse(""))
         assertEquals(0L, XmlTvTimestamp.parse("not-a-timestamp"))
+        assertEquals(0L, XmlTvTimestamp.parse("20261120120000 +0000 trailing"))
+        assertEquals(0L, XmlTvTimestamp.parse("20261340129999 +0000"))
     }
 
     @Test
