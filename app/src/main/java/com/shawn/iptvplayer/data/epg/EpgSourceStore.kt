@@ -45,8 +45,19 @@ object EpgSourceStore {
 
     fun load(context: Context, profileId: String): String {
         if (profileId.isBlank()) return ""
-        val stored = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(profileId, null) ?: return ""
+        val appContext = context.applicationContext
+        val securePreferences = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val stored = securePreferences.getString(profileId, null)
+        if (stored == null) {
+            // Migrate URLs saved by earlier builds in plaintext preferences, then erase them.
+            val legacy = appContext.getSharedPreferences("shawn_epg_preferences", Context.MODE_PRIVATE)
+            val legacyUrl = (legacy.getString("xmltv_url_$profileId", null)
+                ?: legacy.getString("xmltv_url", null)).orEmpty()
+            if (legacyUrl.isBlank()) return ""
+            save(appContext, profileId, legacyUrl)
+            legacy.edit().remove("xmltv_url_$profileId").remove("xmltv_url").apply()
+            return legacyUrl
+        }
         return try {
             val parts = stored.split(".", limit = 2)
             require(parts.size == 2)
