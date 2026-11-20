@@ -65,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.delay
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem as Media3Item
 import androidx.media3.common.PlaybackException
@@ -146,6 +148,24 @@ fun ColumnScope.PremiumPlayerScreen(
     var statusMessage by remember(url) { mutableStateOf("Preparing stream…") }
     var videoZoom by remember(url) { mutableStateOf(1f) }
     var fullscreen by remember(url) { mutableStateOf(false) }
+    var fullscreenControlsVisible by remember(url) { mutableStateOf(true) }
+    var fullscreenControlsInteraction by remember(url) { mutableIntStateOf(0) }
+
+    fun revealFullscreenControls() {
+        fullscreenControlsVisible = true
+        fullscreenControlsInteraction++
+    }
+
+    LaunchedEffect(fullscreen, fullscreenControlsVisible, fullscreenControlsInteraction) {
+        if (fullscreen && fullscreenControlsVisible) {
+            delay(3_000L)
+            fullscreenControlsVisible = false
+        }
+    }
+
+    LaunchedEffect(fullscreen) {
+        if (fullscreen) fullscreenControlsVisible = true
+    }
 
     DisposableEffect(fullscreen) {
         val activity = context.findActivity()
@@ -243,6 +263,12 @@ fun ColumnScope.PremiumPlayerScreen(
                                 }
                             }
                         },
+                        onTap = {
+                            if (fullscreen) {
+                                fullscreenControlsVisible = !fullscreenControlsVisible
+                                fullscreenControlsInteraction++
+                            }
+                        },
                         onDoubleTap = { offset ->
                             val target = if (offset.x < size.width / 2f) {
                                 positionMs - 30_000L
@@ -261,7 +287,7 @@ fun ColumnScope.PremiumPlayerScreen(
                 .pointerInput(controller, positionMs) {
                     var totalDrag = 0f
                     detectHorizontalDragGestures(
-                        onDragStart = { totalDrag = 0f },
+                        onDragStart = { totalDrag = 0f; if (fullscreen) revealFullscreenControls() },
                         onHorizontalDrag = { change, amount ->
                             totalDrag += amount
                             change.consume()
@@ -344,7 +370,7 @@ fun ColumnScope.PremiumPlayerScreen(
                 }
             }
 
-            if (fullscreen && playerError.isBlank()) {
+            if (fullscreen && fullscreenControlsVisible && playerError.isBlank()) {
                 Column(
                     modifier = Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
@@ -354,7 +380,7 @@ fun ColumnScope.PremiumPlayerScreen(
                 ) {
                     Slider(
                         value = if (durationMs > 0L) positionMs.coerceIn(0L, durationMs).toFloat() else 0f,
-                        onValueChange = { controller?.seekTo(it.toLong()) },
+                        onValueChange = { controller?.seekTo(it.toLong()); if (fullscreen) revealFullscreenControls() },
                         valueRange = 0f..(durationMs.coerceAtLeast(1L).toFloat()),
                         enabled = durationMs > 0L,
                         modifier = Modifier.fillMaxWidth()
@@ -388,6 +414,7 @@ fun ColumnScope.PremiumPlayerScreen(
                             value = volumeLevel.coerceIn(0f, maxVolume.toFloat()),
                             onValueChange = { level ->
                                 volumeLevel = level
+                                revealFullscreenControls()
                                 audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, level.toInt(), 0)
                             },
                             valueRange = 0f..maxVolume.toFloat(),
@@ -428,7 +455,7 @@ fun ColumnScope.PremiumPlayerScreen(
                     }
                 }
             }
-            Row(
+            if (!fullscreen || fullscreenControlsVisible) Row(
                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
                     .background(Color(0xCC102233), RoundedCornerShape(12.dp)).padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
