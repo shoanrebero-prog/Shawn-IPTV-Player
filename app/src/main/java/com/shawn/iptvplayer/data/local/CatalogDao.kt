@@ -89,6 +89,14 @@ interface CatalogDao {
     ): PagingSource<Int, CatalogItemEntity>
 
     @Query("""
+        SELECT COUNT(*) FROM catalog_items AS i
+        INNER JOIN catalog_section_state AS s
+            ON i.profileId = s.profileId AND i.kind = s.kind AND i.snapshotId = s.snapshotId
+        WHERE i.profileId = :profileId AND i.kind = :kind AND i.categoryId = :categoryId
+    """)
+    fun observeCategoryItemCount(profileId: String, kind: String, categoryId: String): Flow<Int>
+
+    @Query("""
         SELECT i.* FROM catalog_items AS i
         INNER JOIN catalog_items_fts AS f ON i.rowid = f.rowid
         INNER JOIN catalog_section_state AS s
