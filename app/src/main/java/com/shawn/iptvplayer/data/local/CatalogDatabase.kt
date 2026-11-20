@@ -13,9 +13,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         CatalogItemFtsEntity::class,
         CatalogCategoryEntity::class,
         CatalogSectionStateEntity::class,
-        UserMediaStateEntity::class
+        UserMediaStateEntity::class,
+        EpgProgramEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class CatalogDatabase : RoomDatabase() {
@@ -61,6 +62,27 @@ abstract class CatalogDatabase : RoomDatabase() {
             }
         }
 
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS epg_programs (
+                        profileId TEXT NOT NULL,
+                        channelId TEXT NOT NULL,
+                        matchedItemId TEXT NOT NULL,
+                        channelName TEXT NOT NULL,
+                        startTimeUtc INTEGER NOT NULL,
+                        endTimeUtc INTEGER NOT NULL,
+                        title TEXT NOT NULL,
+                        description TEXT NOT NULL,
+                        category TEXT NOT NULL,
+                        PRIMARY KEY(profileId, channelId, startTimeUtc)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_epg_programs_profileId_matchedItemId_startTimeUtc ON epg_programs(profileId, matchedItemId, startTimeUtc)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_epg_programs_profileId_channelId_startTimeUtc_endTimeUtc ON epg_programs(profileId, channelId, startTimeUtc, endTimeUtc)")
+            }
+        }
+
         @Volatile
         private var INSTANCE: CatalogDatabase? = null
 
@@ -72,7 +94,7 @@ abstract class CatalogDatabase : RoomDatabase() {
                     "shawn_catalog.db"
                 )
                     .setJournalMode(JournalMode.WRITE_AHEAD_LOGGING)
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }
