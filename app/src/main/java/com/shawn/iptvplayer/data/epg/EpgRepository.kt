@@ -62,17 +62,11 @@ class EpgRepository(private val dao: CatalogDao) {
             if (parsed.isEmpty()) throw IOException("No valid programmes were found in this XMLTV source.")
 
             val liveItems = dao.getActiveLiveItems(profileId)
-            val byName = liveItems.groupBy { normalize(it.name) }
+            val candidates = liveItems.map { EpgChannelMatcher.Candidate(it.itemId, it.name) }
             val mapped = parsed.map { program ->
-                val key = normalize(program.channelName)
-                val exact = byName[key]?.singleOrNull()
-                val partial = if (exact == null && key.length >= 4) {
-                    liveItems.filter { item ->
-                        val candidate = normalize(item.name)
-                        candidate.length >= 4 && (candidate.contains(key) || key.contains(candidate))
-                    }.singleOrNull()
-                } else null
-                program.copy(matchedItemId = (exact ?: partial)?.itemId.orEmpty())
+                program.copy(
+                    matchedItemId = EpgChannelMatcher.findUniqueMatch(program.channelName, candidates).orEmpty()
+                )
             }
 
             dao.replaceEpgPrograms(profileId, mapped)
@@ -133,9 +127,6 @@ class EpgRepository(private val dao: CatalogDao) {
     }
 
     suspend fun programCount(profileId: String): Int = dao.countEpgPrograms(profileId)
-
-    private fun normalize(value: String): String =
-        value.lowercase().filter { it.isLetterOrDigit() }
 
     private fun String.toHttpTvUrl(): String {
         val parsed = try {
