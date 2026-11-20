@@ -31,6 +31,8 @@ class EpgRefreshWorker(
             Result.success()
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: IllegalArgumentException) {
+            Result.failure()
         } catch (_: IOException) {
             Result.retry()
         } catch (_: Exception) {
