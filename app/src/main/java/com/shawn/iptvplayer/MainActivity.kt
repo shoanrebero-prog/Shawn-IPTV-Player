@@ -926,15 +926,30 @@ private fun ColumnScope.PagingContentList(
                     ) { index: Int ->
                         val item = lazyItems[index]
                         if (item != null) {
-                            PosterCard(
-                                title = item.name,
-                                imageUrl = item.iconUrl,
-                                kindLabel = item.kind,
-                                year = item.year,
-                                rating = item.rating,
-                                isHd = item.isHd,
-                                onClick = { onItem(item) }
-                            )
+                            Box {
+                                PosterCard(
+                                    title = item.name,
+                                    imageUrl = item.iconUrl,
+                                    kindLabel = item.kind,
+                                    year = item.year,
+                                    rating = item.rating,
+                                    isHd = item.isHd,
+                                    onClick = { onItem(item) }
+                                )
+                                IconButton(
+                                    onClick = { onFavorite(item, "${item.kind}:${item.itemId}" !in favoriteIds) },
+                                    modifier = Modifier.align(Alignment.TopEnd)
+                                        .padding(5.dp)
+                                        .background(Color(0xAA06131B), CircleShape)
+                                ) {
+                                    val isFavorite = "${item.kind}:${item.itemId}" in favoriteIds
+                                    Icon(
+                                        if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                                        contentDescription = if (isFavorite) "Remove favourite" else "Add favourite",
+                                        tint = if (isFavorite) Color(0xFFFFC857) else Color.White
+                                    )
+                                }
+                            }
                         }
                     }
                     if (lazyItems.loadState.append is LoadState.Loading) {
