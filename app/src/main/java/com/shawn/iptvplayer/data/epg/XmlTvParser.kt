@@ -4,9 +4,6 @@ import android.util.Xml
 import com.shawn.iptvplayer.data.local.EpgProgramEntity
 import org.xmlpull.v1.XmlPullParser
 import java.io.InputStream
-import java.text.SimpleDateFormat
-import java.util.Locale
-import java.util.TimeZone
 
 /**
  * Streaming XMLTV parser. It keeps memory usage bounded for large guide files.
@@ -35,8 +32,8 @@ object XmlTvParser {
                     "channel" -> currentChannelId = parser.getAttributeValue(null, "id").orEmpty()
                     "programme" -> {
                         currentChannelId = parser.getAttributeValue(null, "channel").orEmpty()
-                        currentStart = parseXmlTvTime(parser.getAttributeValue(null, "start").orEmpty())
-                        currentStop = parseXmlTvTime(parser.getAttributeValue(null, "stop").orEmpty())
+                        currentStart = XmlTvTimestamp.parse(parser.getAttributeValue(null, "start").orEmpty())
+                        currentStop = XmlTvTimestamp.parse(parser.getAttributeValue(null, "stop").orEmpty())
                         title = ""
                         description = ""
                         category = ""
@@ -83,24 +80,4 @@ object XmlTvParser {
         return programs
     }
 
-    private fun parseXmlTvTime(raw: String): Long {
-        val value = raw.trim()
-        if (value.isBlank()) return 0L
-        val patterns = listOf("yyyyMMddHHmmss Z", "yyyyMMddHHmm Z", "yyyyMMddHHmmss")
-        for (pattern in patterns) {
-            try {
-                val formatter = SimpleDateFormat(pattern, Locale.US).apply {
-                    isLenient = false
-                    timeZone = TimeZone.getTimeZone("UTC")
-                }
-                val normalized = if (pattern.endsWith(" Z") && value.length >= 19) {
-                    value.substring(0, 14) + " " + value.substring(15).trim()
-                } else value
-                return formatter.parse(normalized)?.time ?: 0L
-            } catch (_: Exception) {
-                // Try the next common XMLTV timestamp shape.
-            }
-        }
-        return 0L
-    }
 }
