@@ -2,6 +2,7 @@ package com.shawn.iptvplayer
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.activity.compose.setContent
@@ -117,6 +118,15 @@ data class XtreamEntry(
     val season: String = ""
 )
 
+private fun android.content.Context.findActivityForBack(): android.app.Activity? {
+    var current = this
+    while (current is android.content.ContextWrapper) {
+        if (current is android.app.Activity) return current
+        current = current.baseContext
+    }
+    return null
+}
+
 @Composable
 fun ShawnApp() {
     val context = LocalContext.current
@@ -151,6 +161,31 @@ fun ShawnApp() {
     var lastPersistedProgressMs by remember(playing?.id) { mutableLongStateOf(-5000L) }
     var playbackCounted by remember(playing?.id) { mutableStateOf(false) }
     var playerFullscreen by remember { mutableStateOf(false) }
+
+    fun navigateBack() {
+        when {
+            playerFullscreen -> Unit
+            playing != null -> {
+                playing = null
+                playUrl = null
+                playerFullscreen = false
+            }
+            selectedSeries != null -> selectedSeries = null
+            selectedCategory != null -> {
+                selectedCategory = null
+                channelSearchText = ""
+            }
+            destination != "LIVE TV" -> {
+                destination = "LIVE TV"
+                selectedCategory = null
+                categorySearchText = ""
+                channelSearchText = ""
+            }
+            !connected -> context.findActivityForBack()?.finish()
+        }
+    }
+
+    BackHandler(enabled = !playerFullscreen) { navigateBack() }
     var lastOnline by remember { mutableStateOf(true) }
 
     val online by networkMonitor.connectivity.collectAsStateWithLifecycle(initialValue = true)
@@ -276,23 +311,15 @@ fun ShawnApp() {
                     .fillMaxSize()
                     .then(if (playerFullscreen) Modifier else Modifier.windowInsetsPadding(WindowInsets.safeDrawing))
                     .then(if (playerFullscreen) Modifier else Modifier.imePadding())
-                    .padding(if (playerFullscreen) 0.dp else 18.dp)
+                    .padding(if (playerFullscreen) 0.dp else 10.dp)
             ) {
                 if (!playerFullscreen) AppHeader(
                     title = "SHAWN IPTV PLAYER",
-                    showBack = playing != null || selectedSeries != null,
-                    onBack = {
-                        when {
-                            playing != null -> {
-                                playing = null
-                                playUrl = null
-                            }
-                            selectedSeries != null -> selectedSeries = null
-                        }
-                    }
+                    showBack = true,
+                    onBack = { navigateBack() }
                 )
 
-                if (!playerFullscreen) Spacer(Modifier.height(14.dp))
+                if (!playerFullscreen) Spacer(Modifier.height(6.dp))
 
                 when {
                     !connected -> LoginScreen(
@@ -571,14 +598,7 @@ fun ShawnApp() {
                     )
                 }
 
-                if (!playerFullscreen) Spacer(Modifier.height(8.dp))
-                if (!playerFullscreen) Text(
-                    "SHAWN IPTV PLAYER  •  VERSION 1.5.0",
-                    color = Color(0xFF8FA3AF),
-                    fontSize = 10.sp,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (!playerFullscreen) Spacer(Modifier.height(2.dp))
             }
         }
     }
@@ -618,12 +638,12 @@ private fun openCatalogItem(
 
 @Composable
 private fun AppHeader(title: String, showBack: Boolean, onBack: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         if (showBack) {
-            IconButton(onClick = onBack) {
+            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
                 Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = TextPrimary)
             }
-        } else Spacer(Modifier.width(48.dp))
+        } else Spacer(Modifier.width(40.dp))
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp)
