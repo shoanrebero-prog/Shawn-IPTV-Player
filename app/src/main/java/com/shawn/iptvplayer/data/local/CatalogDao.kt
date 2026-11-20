@@ -351,4 +351,14 @@ interface CatalogDao {
     @Query("SELECT COUNT(*) FROM epg_programs WHERE profileId = :profileId")
     suspend fun countEpgPrograms(profileId: String): Int
 
+
+    @Query("""
+        SELECT i.* FROM catalog_items AS i
+        INNER JOIN catalog_section_state AS s
+            ON i.profileId = s.profileId AND i.kind = s.kind AND i.snapshotId = s.snapshotId
+        WHERE i.profileId = :profileId AND i.kind = 'LIVE'
+        ORDER BY i.name COLLATE NOCASE
+    """)
+    suspend fun getActiveLiveItems(profileId: String): List<CatalogItemEntity>
+
 }
