@@ -67,6 +67,9 @@ class CatalogRepository(context: Context) {
     fun observeCategories(profileId: String, kind: CatalogKind): Flow<List<CatalogCategoryEntity>> =
         dao.observeActiveCategories(profileId, kind.apiName)
 
+    fun observeCategoryItemCount(profileId: String, kind: CatalogKind, categoryId: String): Flow<Int> =
+        dao.observeCategoryItemCount(profileId, kind.apiName, categoryId)
+
     fun pageItems(
         profileId: String,
         kind: CatalogKind,
