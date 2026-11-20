@@ -150,6 +150,16 @@ fun ShawnApp() {
         else repository.observeSectionStates(profileId)
     }
     val sectionStates by sectionStatesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val favoriteItemsFlow = remember(profileId) {
+        if (profileId == null) flowOf(emptyList())
+        else repository.observeFavoriteItems(profileId)
+    }
+    val favoriteItems by favoriteItemsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val continueItemsFlow = remember(profileId) {
+        if (profileId == null) flowOf(emptyList())
+        else repository.observeContinueWatchingItems(profileId)
+    }
+    val continueItems by continueItemsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
 
     val activeKind = when (destination) {
         "LIVE TV" -> CatalogKind.LIVE
@@ -308,6 +318,42 @@ fun ShawnApp() {
                             }
                         },
                         onBack = { selectedSeries = null }
+                    )
+
+                    destination == "FAVORITES" -> PersonalLibraryScreen(
+                        title = "FAVOURITES",
+                        subtitle = "Your saved channels, movies and series",
+                        items = favoriteItems,
+                        emptyMessage = "Your favourites will appear here.",
+                        onItem = { item ->
+                            openCatalogItem(
+                                item = item,
+                                credentials = saved,
+                                scope = scope,
+                                onPlay = { entry, url -> playing = entry; playUrl = url },
+                                onSeries = { series, list -> selectedSeries = series; episodes = list }
+                            )
+                        },
+                        onRemoveFavorite = { item ->
+                            val key = profileId
+                            if (key != null) scope.launch { repository.setFavorite(key, item, false) }
+                        }
+                    )
+
+                    destination == "CONTINUE" -> PersonalLibraryScreen(
+                        title = "CONTINUE WATCHING",
+                        subtitle = "Pick up where you left off",
+                        items = continueItems,
+                        emptyMessage = "Movies and episodes with saved progress will appear here.",
+                        onItem = { item ->
+                            openCatalogItem(
+                                item = item,
+                                credentials = saved,
+                                scope = scope,
+                                onPlay = { entry, url -> playing = entry; playUrl = url },
+                                onSeries = { series, list -> selectedSeries = series; episodes = list }
+                            )
+                        }
                     )
 
                     destination == "HOME" -> HomeScreen(
@@ -939,7 +985,9 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
     val destinations = listOf(
         "LIVE TV" to Icons.Outlined.LiveTv,
         "MOVIES" to Icons.Outlined.Movie,
-        "TV SERIES" to Icons.Outlined.VideoLibrary
+        "TV SERIES" to Icons.Outlined.VideoLibrary,
+        "FAVORITES" to Icons.Outlined.Person,
+        "CONTINUE" to Icons.Outlined.PlaylistAdd
     )
     NavigationBar(
         modifier = Modifier.fillMaxWidth(),
@@ -951,6 +999,8 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
             val label = when (destination) {
                 "LIVE TV" -> "Live"
                 "TV SERIES" -> "Series"
+                "FAVORITES" -> "Saved"
+                "CONTINUE" -> "Continue"
                 else -> destination.lowercase().replaceFirstChar { it.uppercase() }
             }
             NavigationBarItem(
@@ -967,6 +1017,60 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
                     indicatorColor = PanelRaised
                 )
             )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.PersonalLibraryScreen(
+    title: String,
+    subtitle: String,
+    items: List<CatalogItemEntity>,
+    emptyMessage: String,
+    onItem: (CatalogItemEntity) -> Unit,
+    onRemoveFavorite: ((CatalogItemEntity) -> Unit)? = null
+) {
+    Column(Modifier.fillMaxWidth().weight(1f)) {
+        Text(title, color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text(subtitle, color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(14.dp))
+        if (items.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Outlined.VideoLibrary, contentDescription = null, tint = Color(0xFF7297AD), modifier = Modifier.size(42.dp))
+                    Spacer(Modifier.height(10.dp))
+                    Text(emptyMessage, color = Muted, fontSize = 12.sp, textAlign = TextAlign.Center)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 14.dp)
+            ) {
+                items(items, key = { "${it.kind}:${it.itemId}" }) { item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(14.dp))
+                            .clickable { onItem(item) }.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        ChannelArtwork(imageUrl = item.iconUrl)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(item.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text("${item.kind} • ${item.categoryName.ifBlank { "Uncategorised" }}", color = Muted, fontSize = 10.sp)
+                        }
+                        if (onRemoveFavorite != null) {
+                            IconButton(onClick = { onRemoveFavorite(item) }) {
+                                Icon(Icons.Outlined.Person, contentDescription = "Remove from favourites", tint = Blue)
+                            }
+                        } else {
+                            Icon(Icons.Outlined.PlaylistAdd, contentDescription = "Continue watching", tint = Blue)
+                        }
+                    }
+                }
+            }
         }
     }
 }
