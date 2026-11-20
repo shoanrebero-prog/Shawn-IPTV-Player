@@ -75,8 +75,7 @@ class EpgRepository(private val dao: CatalogDao) {
                 program.copy(matchedItemId = (exact ?: partial)?.itemId.orEmpty())
             }
 
-            dao.clearEpgPrograms(profileId)
-            mapped.chunked(500).forEach { batch -> dao.insertEpgPrograms(batch) }
+            dao.replaceEpgPrograms(profileId, mapped)
             val matched = mapped.filter { it.matchedItemId.isNotBlank() }
                 .map { it.channelId }.distinct().size
             val total = mapped.map { it.channelId }.distinct().size
