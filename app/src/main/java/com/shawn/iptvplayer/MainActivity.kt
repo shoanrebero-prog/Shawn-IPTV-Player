@@ -36,6 +36,8 @@ import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Star
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -160,6 +162,7 @@ fun ShawnApp() {
         else repository.observeContinueWatchingItems(profileId)
     }
     val continueItems by continueItemsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val favoriteIds = remember(favoriteItems) { favoriteItems.map { "${it.kind}:${it.itemId}" }.toSet() }
 
     val activeKind = when (destination) {
         "LIVE TV" -> CatalogKind.LIVE
@@ -386,6 +389,11 @@ fun ShawnApp() {
                         onShowSortMenu = { showSortMenu = it },
                         onSort = { sortOrder = it },
                         items = pagedItems,
+                        favoriteIds = favoriteIds,
+                        onFavorite = { item, favorite ->
+                            val key = profileId
+                            if (key != null) scope.launch { repository.setFavorite(key, item, favorite) }
+                        },
                         busy = busy,
                         sectionState = sectionStates.firstOrNull { it.kind == activeKind.apiName },
                         onRefresh = {
@@ -683,6 +691,8 @@ private fun ColumnScope.SectionScreen(
     onShowSortMenu: (Boolean) -> Unit,
     onSort: (CatalogSort) -> Unit,
     items: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
+    favoriteIds: Set<String>,
+    onFavorite: (CatalogItemEntity, Boolean) -> Unit,
     busy: Boolean,
     sectionState: CatalogSectionStateEntity?,
     onRefresh: () -> Unit,
@@ -794,6 +804,7 @@ private fun ColumnScope.SectionScreen(
         Spacer(Modifier.height(6.dp))
         PagingContentList(
             lazyItems = items, onItem = onItem, busy = busy,
+            favoriteIds = favoriteIds, onFavorite = onFavorite,
             emptyText = if (channelSearch.isBlank()) "No content in this category yet." else "No matching channels or content.",
             kind = kind
         )
@@ -805,6 +816,8 @@ private fun ColumnScope.PagingContentList(
     lazyItems: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
     onItem: (CatalogItemEntity) -> Unit,
     busy: Boolean,
+    favoriteIds: Set<String>,
+    onFavorite: (CatalogItemEntity, Boolean) -> Unit,
     emptyText: String,
     kind: CatalogKind? = null
 ) {
@@ -888,7 +901,7 @@ private fun ColumnScope.PagingContentList(
                 ) {
                     items(lazyItems.itemCount) { index ->
                         val item = lazyItems[index]
-                        if (item != null) CatalogRow(item = item, onClick = { onItem(item) })
+                        if (item != null) CatalogRow(item = item, onClick = { onItem(item) }, isFavorite = "${item.kind}:${item.itemId}" in favoriteIds, onFavorite = { onFavorite(item, it) })
                     }
                     if (lazyItems.loadState.append is LoadState.Loading) {
                         item {
@@ -912,7 +925,7 @@ private fun ColumnScope.PagingContentList(
 }
 
 @Composable
-private fun CatalogRow(item: CatalogItemEntity, onClick: () -> Unit) {
+private fun CatalogRow(item: CatalogItemEntity, onClick: () -> Unit, isFavorite: Boolean, onFavorite: (Boolean) -> Unit) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
@@ -948,6 +961,13 @@ private fun CatalogRow(item: CatalogItemEntity, onClick: () -> Unit) {
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp))
                 }
                 Spacer(Modifier.width(8.dp))
+            }
+            IconButton(onClick = { onFavorite(!isFavorite) }) {
+                Icon(
+                    if (isFavorite) Icons.Outlined.Star else Icons.Outlined.StarBorder,
+                    contentDescription = if (isFavorite) "Remove favourite" else "Add favourite",
+                    tint = if (isFavorite) Color(0xFFFFC857) else Muted
+                )
             }
             Icon(Icons.Outlined.ArrowForward, contentDescription = "Open", tint = Blue)
         }
