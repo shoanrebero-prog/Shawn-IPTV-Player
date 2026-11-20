@@ -1243,7 +1243,7 @@ private fun ColumnScope.PersonalLibraryScreen(
                             Spacer(Modifier.width(12.dp))
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Text(episode.mediaName.ifBlank { "Episode ${episode.itemId}" }, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2)
-                                Text("Season ${episode.season} • ${formatPlayerTime(episode.resumePositionMs)} saved", color = Muted, fontSize = 10.sp)
+                                Text("Season ${episode.season} • ${episode.resumePositionMs / 60000L} min saved", color = Muted, fontSize = 10.sp)
                             }
                             IconButton(onClick = { onClearEpisode(episode) }) {
                                 Icon(Icons.Outlined.Delete, contentDescription = "Remove episode history", tint = Muted)
