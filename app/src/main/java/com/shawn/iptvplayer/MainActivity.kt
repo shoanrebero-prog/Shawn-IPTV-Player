@@ -142,6 +142,7 @@ fun ShawnApp() {
     var episodes by remember { mutableStateOf<List<XtreamEntry>>(emptyList()) }
     var playing by remember { mutableStateOf<XtreamEntry?>(null) }
     var playUrl by remember { mutableStateOf<String?>(null) }
+    var initialResumePositionMs by remember(playing?.id) { mutableLongStateOf(0L) }
     var lastPersistedProgressMs by remember(playing?.id) { mutableLongStateOf(-5000L) }
     var playbackCounted by remember(playing?.id) { mutableStateOf(false) }
     var playerFullscreen by remember { mutableStateOf(false) }
@@ -336,7 +337,8 @@ fun ShawnApp() {
                                     )
                                 }
                             }
-                        }
+                        },
+                        initialPositionMs = initialResumePositionMs
                     )
 
                     selectedSeries != null -> SeriesEpisodesScreen(
@@ -362,7 +364,16 @@ fun ShawnApp() {
                                 item = item,
                                 credentials = saved,
                                 scope = scope,
-                                onPlay = { entry, url -> playing = entry; playUrl = url },
+                                onPlay = { entry, url ->
+                                    scope.launch {
+                                        val state = if (entry.kind == MediaKind.MOVIE && profileId != null) {
+                                            repository.getUserMediaState(profileId, CatalogKind.MOVIE.apiName, entry.id)
+                                        } else null
+                                        initialResumePositionMs = state?.resumePositionMs ?: 0L
+                                        playing = entry
+                                        playUrl = url
+                                    }
+                                },
                                 onSeries = { series, list -> selectedSeries = series; episodes = list }
                             )
                         },
@@ -382,7 +393,16 @@ fun ShawnApp() {
                                 item = item,
                                 credentials = saved,
                                 scope = scope,
-                                onPlay = { entry, url -> playing = entry; playUrl = url },
+                                onPlay = { entry, url ->
+                                    scope.launch {
+                                        val state = if (entry.kind == MediaKind.MOVIE && profileId != null) {
+                                            repository.getUserMediaState(profileId, CatalogKind.MOVIE.apiName, entry.id)
+                                        } else null
+                                        initialResumePositionMs = state?.resumePositionMs ?: 0L
+                                        playing = entry
+                                        playUrl = url
+                                    }
+                                },
                                 onSeries = { series, list -> selectedSeries = series; episodes = list }
                             )
                         }
@@ -442,7 +462,16 @@ fun ShawnApp() {
                                 item = item,
                                 credentials = saved,
                                 scope = scope,
-                                onPlay = { entry, url -> playing = entry; playUrl = url },
+                                onPlay = { entry, url ->
+                                    scope.launch {
+                                        val state = if (entry.kind == MediaKind.MOVIE && profileId != null) {
+                                            repository.getUserMediaState(profileId, CatalogKind.MOVIE.apiName, entry.id)
+                                        } else null
+                                        initialResumePositionMs = state?.resumePositionMs ?: 0L
+                                        playing = entry
+                                        playUrl = url
+                                    }
+                                },
                                 onSeries = { series, list -> selectedSeries = series; episodes = list }
                             )
                         }
@@ -1164,9 +1193,10 @@ private fun ColumnScope.PlayerScreen(
     entry: XtreamEntry,
     url: String,
     onFullscreenChange: (Boolean) -> Unit,
-    onPlaybackProgress: (Long, Long, Boolean) -> Unit
+    onPlaybackProgress: (Long, Long, Boolean) -> Unit,
+    initialPositionMs: Long
 ) {
-    PremiumPlayerScreen(entry, url, onFullscreenChange, onPlaybackProgress)
+    PremiumPlayerScreen(entry, url, onFullscreenChange, onPlaybackProgress, initialPositionMs)
 }
 
 @Composable
