@@ -31,7 +31,6 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sort
@@ -123,7 +122,6 @@ fun ShawnApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { CatalogRepository(context) }
-    val epgRepository = remember { com.shawn.iptvplayer.data.epg.EpgRepository(com.shawn.iptvplayer.data.local.CatalogDatabase.getInstance(context).catalogDao()) }
     val networkMonitor = remember { NetworkMonitor(context) }
     val initialPlaylist = remember { repository.savedPlaylist() }
 
