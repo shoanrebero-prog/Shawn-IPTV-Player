@@ -227,15 +227,24 @@ interface CatalogDao {
     fun observeContinueWatching(profileId: String): Flow<List<UserMediaStateEntity>>
 
     @Query("""
-        DELETE FROM user_media_state
+        UPDATE user_media_state
+        SET lastWatchedAt = 0,
+            resumePositionMs = 0,
+            durationMs = 0,
+            viewCount = 0
         WHERE profileId = :profileId AND kind = :kind AND itemId = :itemId
     """)
     suspend fun clearPlaybackProgress(profileId: String, kind: String, itemId: String)
 
     @Query("""
-        SELECT * FROM catalog_items
-        WHERE profileId = :profileId AND kind = :kind AND itemId = :itemId
-        ORDER BY snapshotId DESC
+        SELECT i.* FROM catalog_items AS i
+        INNER JOIN catalog_section_state AS s
+            ON i.profileId = s.profileId
+            AND i.kind = s.kind
+            AND i.snapshotId = s.snapshotId
+        WHERE i.profileId = :profileId
+            AND i.kind = :kind
+            AND i.itemId = :itemId
         LIMIT 1
     """)
     suspend fun findItem(profileId: String, kind: String, itemId: String): CatalogItemEntity?
