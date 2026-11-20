@@ -23,5 +23,10 @@ data class UserMediaStateEntity(
     val lastWatchedAt: Long = 0,
     val resumePositionMs: Long = 0,
     val durationMs: Long = 0,
-    val viewCount: Int = 0
+    val viewCount: Int = 0,
+    val mediaName: String = "",
+    val iconUrl: String = "",
+    val categoryName: String = "",
+    val extension: String = "mp4",
+    val season: String = ""
 )
