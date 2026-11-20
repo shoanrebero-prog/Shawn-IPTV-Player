@@ -213,6 +213,8 @@ class CatalogRepository(context: Context) {
 
     suspend fun getEpgProgramCount(profileId: String): Int = dao.countEpgPrograms(profileId)
 
+    suspend fun clearEpgData(profileId: String) = dao.clearEpgPrograms(profileId)
+
     suspend fun getEpgChannels(profileId: String): List<com.shawn.iptvplayer.data.local.EpgProgramEntity> =
         com.shawn.iptvplayer.data.epg.EpgRepository(dao).channels(profileId)
 
