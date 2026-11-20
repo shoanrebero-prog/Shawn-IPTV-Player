@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sort
@@ -66,6 +67,7 @@ import com.shawn.iptvplayer.data.local.CatalogItemEntity
 import com.shawn.iptvplayer.data.local.CatalogSectionStateEntity
 import com.shawn.iptvplayer.data.local.UserMediaStateEntity
 import com.shawn.iptvplayer.data.remote.CatalogKind
+import com.shawn.iptvplayer.data.epg.EpgGuideChannel
 import com.shawn.iptvplayer.data.repository.CatalogRepository
 import com.shawn.iptvplayer.data.repository.CatalogSort
 import com.shawn.iptvplayer.ui.components.ChannelArtwork
@@ -76,6 +78,8 @@ import com.shawn.iptvplayer.player.PremiumPlayerScreen
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import java.text.DateFormat
+import java.util.Date
 
 private val Night = Color(0xFF06131B)
 private val Panel = Color(0xFF102A36)
@@ -119,6 +123,7 @@ fun ShawnApp() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { CatalogRepository(context) }
+    val epgRepository = remember { com.shawn.iptvplayer.data.epg.EpgRepository(com.shawn.iptvplayer.data.local.CatalogDatabase.getInstance(context).catalogDao()) }
     val networkMonitor = remember { NetworkMonitor(context) }
     val initialPlaylist = remember { repository.savedPlaylist() }
 
@@ -457,6 +462,31 @@ fun ShawnApp() {
                                 },
                                 onSeries = { series, list -> selectedSeries = series; episodes = list }
                             )
+                        }
+                    )
+
+
+                    destination == "GUIDE" -> EpgGuideScreen(
+                        profileId = profileId,
+                        repository = repository,
+                        onWatch = { itemId ->
+                            val credentials = saved
+                            val key = profileId
+                            if (credentials != null && key != null) scope.launch {
+                                val item = repository.findCatalogItem(key, "LIVE", itemId)
+                                if (item != null) {
+                                    val entry = XtreamEntry(
+                                        id = item.itemId,
+                                        name = item.name,
+                                        icon = item.iconUrl,
+                                        categoryId = item.categoryId,
+                                        extension = item.extension,
+                                        kind = MediaKind.LIVE
+                                    )
+                                    playing = entry
+                                    playUrl = XtreamClient.streamUrl(credentials, entry)
+                                }
+                            }
                         }
                     )
 
@@ -1127,6 +1157,177 @@ private fun ErrorPanel(message: String, onRetry: () -> Unit) {
     }
 }
 
+
+@Composable
+private fun EpgGuideScreen(
+    profileId: String?,
+    repository: CatalogRepository,
+    onWatch: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val preferences = remember {
+        context.getSharedPreferences("shawn_epg_preferences", android.content.Context.MODE_PRIVATE)
+    }
+    var sourceUrl by remember { mutableStateOf(preferences.getString("xmltv_url", "").orEmpty()) }
+    var importing by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("") }
+    var guide by remember { mutableStateOf<List<EpgGuideChannel>>(emptyList()) }
+    var programCount by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(profileId) {
+        val key = profileId ?: return@LaunchedEffect
+        while (true) {
+            guide = repository.getEpgGuide(key)
+            programCount = repository.getEpgProgramCount(key)
+            delay(60_000)
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        Text("TV GUIDE", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(4.dp))
+        Text("Independent XMLTV programme guide", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(14.dp))
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Panel),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(14.dp)) {
+                Text("EPG SOURCE", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = sourceUrl,
+                    onValueChange = { sourceUrl = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("XMLTV URL") },
+                    placeholder = { Text("https://example.com/guide.xml") },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Blue,
+                        unfocusedBorderColor = Color(0xFF36546A),
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary,
+                        cursorColor = Blue
+                    )
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        val key = profileId
+                        if (key == null) {
+                            message = "Connect your IPTV playlist before importing a guide."
+                        } else {
+                            scope.launch {
+                                importing = true
+                                message = "Downloading and matching XMLTV programmes…"
+                                try {
+                                    val result = repository.importEpgFromUrl(key, sourceUrl)
+                                    preferences.edit().putString("xmltv_url", sourceUrl.trim()).apply()
+                                    message = "Imported ${result.importedPrograms} programmes. Matched ${result.matchedChannels} channels; ${result.unmatchedChannels} need a channel-name match."
+                                    guide = repository.getEpgGuide(key)
+                                    programCount = result.importedPrograms
+                                } catch (error: Exception) {
+                                    message = error.message ?: "Could not import this XMLTV source."
+                                } finally {
+                                    importing = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !importing && sourceUrl.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Blue)
+                ) {
+                    if (importing) CircularProgressIndicator(
+                        modifier = Modifier.size(17.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    ) else Text("IMPORT XMLTV GUIDE")
+                }
+                if (message.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(message, color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("NOW & NEXT", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("$programCount programmes", color = Muted, fontSize = 10.sp)
+        }
+        Spacer(Modifier.height(8.dp))
+
+        if (profileId == null) {
+            EpgEmptyState("Connect your IPTV playlist to set up an independent TV guide.")
+        } else if (programCount == 0) {
+            EpgEmptyState("No TV guide is configured. Live TV will continue working normally. Add an XMLTV URL above to enable programme information.")
+        } else if (guide.isEmpty()) {
+            EpgEmptyState("The guide was imported, but no current or upcoming programmes matched your Live TV channel names. Check channel names or import a different XMLTV source.")
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 12.dp)
+            ) {
+                items(guide, key = { it.itemId }) { channel ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = Panel),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ChannelArtwork(imageUrl = channel.iconUrl)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(channel.channelName, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                if (channel.current != null) {
+                                    Text("NOW • ${channel.current.title}", color = Green, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text("${formatEpgTime(channel.current.startTimeUtc)} – ${formatEpgTime(channel.current.endTimeUtc)}", color = Muted, fontSize = 10.sp)
+                                } else {
+                                    Text("No programme currently listed", color = Muted, fontSize = 10.sp)
+                                }
+                                channel.next?.let {
+                                    Text("NEXT • ${it.title}", color = TextPrimary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    Text(formatEpgTime(it.startTimeUtc), color = Muted, fontSize = 10.sp)
+                                }
+                            }
+                            TextButton(onClick = { onWatch(channel.itemId) }) {
+                                Text("WATCH", color = Blue, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EpgEmptyState(message: String) {
+    Column(
+        Modifier.fillMaxWidth().weight(1f).padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(Icons.Outlined.LiveTv, contentDescription = null, tint = Color(0xFF7297AD), modifier = Modifier.size(42.dp))
+        Spacer(Modifier.height(10.dp))
+        Text("Programme guide unavailable", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(6.dp))
+        Text(message, color = Muted, fontSize = 11.sp, textAlign = TextAlign.Center)
+    }
+}
+
+private fun formatEpgTime(epochMillis: Long): String =
+    DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(epochMillis))
+
 @Composable
 private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
     val destinations = listOf(
@@ -1134,7 +1335,8 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
         "MOVIES" to Icons.Outlined.Movie,
         "TV SERIES" to Icons.Outlined.VideoLibrary,
         "FAVORITES" to Icons.Outlined.Person,
-        "CONTINUE" to Icons.Outlined.PlaylistAdd
+        "CONTINUE" to Icons.Outlined.PlaylistAdd,
+        "GUIDE" to Icons.Outlined.LiveTv
     )
     NavigationBar(
         modifier = Modifier.fillMaxWidth(),
@@ -1148,6 +1350,7 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
                 "TV SERIES" -> "Series"
                 "FAVORITES" -> "Saved"
                 "CONTINUE" -> "Continue"
+                "GUIDE" -> "Guide"
                 else -> destination.lowercase().replaceFirstChar { it.uppercase() }
             }
             NavigationBarItem(
