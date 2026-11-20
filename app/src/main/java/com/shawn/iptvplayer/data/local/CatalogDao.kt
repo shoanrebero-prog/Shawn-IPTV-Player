@@ -370,4 +370,33 @@ interface CatalogDao {
     """)
     suspend fun getEpgWindow(profileId: String, nowUtc: Long, untilUtc: Long): List<EpgProgramEntity>
 
+
+    @Query("""
+        SELECT * FROM epg_programs
+        WHERE profileId = :profileId
+        GROUP BY channelId
+        ORDER BY channelName COLLATE NOCASE
+    """)
+    suspend fun getEpgChannels(profileId: String): List<EpgProgramEntity>
+
+    @Query("""
+        UPDATE epg_programs
+        SET matchedItemId = :itemId
+        WHERE profileId = :profileId AND channelId = :channelId
+    """)
+    suspend fun setEpgChannelMatch(profileId: String, channelId: String, itemId: String)
+
+    @Query("""
+        SELECT * FROM epg_programs
+        WHERE profileId = :profileId AND matchedItemId = :itemId
+          AND endTimeUtc > :fromUtc AND startTimeUtc < :untilUtc
+        ORDER BY startTimeUtc ASC
+    """)
+    suspend fun getEpgScheduleForDay(
+        profileId: String,
+        itemId: String,
+        fromUtc: Long,
+        untilUtc: Long
+    ): List<EpgProgramEntity>
+
 }
