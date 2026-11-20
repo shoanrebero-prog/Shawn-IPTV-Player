@@ -1261,11 +1261,11 @@ private fun EpgGuideScreen(
         Spacer(Modifier.height(8.dp))
 
         if (profileId == null) {
-            EpgEmptyState("Connect your IPTV playlist to set up an independent TV guide.")
+            EpgEmptyState("Connect your IPTV playlist to set up an independent TV guide.", Modifier.weight(1f))
         } else if (programCount == 0) {
-            EpgEmptyState("No TV guide is configured. Live TV will continue working normally. Add an XMLTV URL above to enable programme information.")
+            EpgEmptyState("No TV guide is configured. Live TV will continue working normally. Add an XMLTV URL above to enable programme information.", Modifier.weight(1f))
         } else if (guide.isEmpty()) {
-            EpgEmptyState("The guide was imported, but no current or upcoming programmes matched your Live TV channel names. Check channel names or import a different XMLTV source.")
+            EpgEmptyState("The guide was imported, but no current or upcoming programmes matched your Live TV channel names. Check channel names or import a different XMLTV source.", Modifier.weight(1f))
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
@@ -1309,9 +1309,9 @@ private fun EpgGuideScreen(
 }
 
 @Composable
-private fun EpgEmptyState(message: String) {
+private fun EpgEmptyState(message: String, modifier: Modifier = Modifier) {
     Column(
-        Modifier.fillMaxWidth().weight(1f).padding(24.dp),
+        modifier.fillMaxWidth().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
