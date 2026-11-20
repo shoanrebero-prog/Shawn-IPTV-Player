@@ -192,7 +192,12 @@ interface CatalogDao {
             lastWatchedAt = :watchedAt,
             resumePositionMs = :positionMs,
             durationMs = :durationMs,
-            viewCount = viewCount + CASE WHEN :newPlayback = 1 THEN 1 ELSE 0 END
+            viewCount = viewCount + CASE WHEN :newPlayback = 1 THEN 1 ELSE 0 END,
+            mediaName = CASE WHEN :mediaName != '' THEN :mediaName ELSE mediaName END,
+            iconUrl = CASE WHEN :iconUrl != '' THEN :iconUrl ELSE iconUrl END,
+            categoryName = CASE WHEN :categoryName != '' THEN :categoryName ELSE categoryName END,
+            extension = CASE WHEN :extension != '' THEN :extension ELSE extension END,
+            season = CASE WHEN :season != '' THEN :season ELSE season END
         WHERE profileId = :profileId AND kind = :kind AND itemId = :itemId
     """)
     suspend fun updatePlaybackProgress(
@@ -213,10 +218,16 @@ interface CatalogDao {
         watchedAt: Long,
         positionMs: Long,
         durationMs: Long,
-        newPlayback: Boolean
+        newPlayback: Boolean,
+        mediaName: String = "",
+        iconUrl: String = "",
+        categoryName: String = "",
+        extension: String = "mp4",
+        season: String = ""
     ) {
         ensureUserState(UserMediaStateEntity(profileId, kind, itemId))
-        updatePlaybackProgress(profileId, kind, itemId, watchedAt, positionMs, durationMs, newPlayback)
+        updatePlaybackProgress(profileId, kind, itemId, watchedAt, positionMs, durationMs, newPlayback,
+            mediaName, iconUrl, categoryName, extension, season)
     }
 
     @Query("""
@@ -257,6 +268,21 @@ interface CatalogDao {
         ORDER BY u.lastWatchedAt DESC
     """)
     fun observeContinueWatchingItems(profileId: String): Flow<List<CatalogItemEntity>>
+
+    @Query("""
+        SELECT * FROM user_media_state
+        WHERE profileId = :profileId AND kind = 'EPISODE' AND resumePositionMs > 0
+          AND (durationMs <= 0 OR resumePositionMs < durationMs - 60000)
+        ORDER BY lastWatchedAt DESC
+    """)
+    fun observeContinueWatchingEpisodes(profileId: String): Flow<List<UserMediaStateEntity>>
+
+    @Query("""
+        UPDATE user_media_state
+        SET lastWatchedAt = 0, resumePositionMs = 0, durationMs = 0, viewCount = 0
+        WHERE profileId = :profileId AND resumePositionMs > 0
+    """)
+    suspend fun clearAllPlaybackProgress(profileId: String)
 
     @Query("""
         SELECT * FROM user_media_state
