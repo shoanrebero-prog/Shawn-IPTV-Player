@@ -77,6 +77,8 @@ import com.shawn.iptvplayer.ui.components.PosterCard
 import com.shawn.iptvplayer.ui.components.ShawnHeroBanner
 import com.shawn.iptvplayer.ui.theme.ShawnTheme
 import com.shawn.iptvplayer.player.PremiumPlayerScreen
+import com.shawn.iptvplayer.player.PlayerEngine
+import com.shawn.iptvplayer.player.PlayerEnginePreferences
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -135,6 +137,8 @@ fun ShawnApp() {
     val scope = rememberCoroutineScope()
     val repository = remember { CatalogRepository(context) }
     val networkMonitor = remember { NetworkMonitor(context) }
+    val playerPreferences = remember(context) { PlayerEnginePreferences(context) }
+    var preferredEngine by remember { mutableStateOf(playerPreferences.preferredEngine()) }
     val initialPlaylist = remember { repository.savedPlaylist() }
 
     var saved by remember { mutableStateOf(initialPlaylist) }
@@ -147,8 +151,10 @@ fun ShawnApp() {
             else "Restoring your saved playlist…"
         )
     }
-    var destination by remember { mutableStateOf("LIVE TV") }
+    var destination by remember { mutableStateOf("HOME") }
     var categorySearchText by remember { mutableStateOf("") }
+    var globalSearchText by remember { mutableStateOf("") }
+    var committedGlobalSearch by remember { mutableStateOf("") }
     var channelSearchText by remember { mutableStateOf("") }
     var committedChannelSearch by remember { mutableStateOf("") }
     var selectedCategory by remember { mutableStateOf<String?>(null) }
@@ -177,8 +183,8 @@ fun ShawnApp() {
                 selectedCategory = null
                 channelSearchText = ""
             }
-            destination != "LIVE TV" -> {
-                destination = "LIVE TV"
+            destination != "HOME" -> {
+                destination = "HOME"
                 selectedCategory = null
                 categorySearchText = ""
                 channelSearchText = ""
@@ -238,6 +244,11 @@ fun ShawnApp() {
         committedChannelSearch = channelSearchText.trim()
     }
 
+    LaunchedEffect(globalSearchText) {
+        delay(300)
+        committedGlobalSearch = globalSearchText.trim()
+    }
+
     suspend fun refreshAll(credentials: PlaylistCredentials) {
         busy = true
         status = "Refreshing Live TV, Movies and Series…"
@@ -291,13 +302,17 @@ fun ShawnApp() {
         lastOnline = online
     }
 
-    val itemFlow = remember(profileId, activeKind, selectedCategory, committedChannelSearch, sortOrder) {
-        if (profileId == null || activeKind == null || selectedCategory == null) {
-            flowOf(PagingData.empty<CatalogItemEntity>())
-        } else if (committedChannelSearch.isBlank()) {
-            repository.pageItems(profileId, activeKind, selectedCategory, sortOrder)
-        } else {
-            repository.search(profileId, committedChannelSearch, activeKind, selectedCategory, sortOrder)
+    val itemFlow = remember(profileId, destination, activeKind, selectedCategory, committedChannelSearch, committedGlobalSearch, sortOrder) {
+        when {
+            profileId == null -> flowOf(PagingData.empty<CatalogItemEntity>())
+            destination == "SEARCH" && committedGlobalSearch.isNotBlank() ->
+                repository.search(profileId, committedGlobalSearch, null, null, sortOrder)
+            destination == "SEARCH" -> flowOf(PagingData.empty<CatalogItemEntity>())
+            activeKind == null || selectedCategory == null ->
+                flowOf(PagingData.empty<CatalogItemEntity>())
+            committedChannelSearch.isBlank() ->
+                repository.pageItems(profileId, activeKind, selectedCategory, sortOrder)
+            else -> repository.search(profileId, committedChannelSearch, activeKind, selectedCategory, sortOrder)
         }
     }
     val pagedItems = itemFlow.collectAsLazyPagingItems()
@@ -341,7 +356,7 @@ fun ShawnApp() {
                                 if (result.success) {
                                     saved = credentials
                                     connected = true
-                                    destination = "LIVE TV"
+                                    destination = "HOME"
                                     status = "Account accepted. Loading your catalogue…"
                                     refreshAll(credentials)
                                 } else {
@@ -517,6 +532,56 @@ fun ShawnApp() {
                         }
                     )
 
+                    destination == "SEARCH" -> GlobalSearchScreen(
+                        query = globalSearchText,
+                        onQueryChange = { globalSearchText = it },
+                        items = pagedItems,
+                        favoriteIds = favoriteIds,
+                        onFavorite = { item, favorite ->
+                            val key = profileId
+                            if (key != null) scope.launch { repository.setFavorite(key, item, favorite) }
+                        },
+                        onItem = { item ->
+                            openCatalogItem(
+                                item = item,
+                                credentials = saved,
+                                scope = scope,
+                                onPlay = { entry, url ->
+                                    scope.launch {
+                                        val state = if (entry.kind == MediaKind.MOVIE && profileId != null) {
+                                            repository.getUserMediaState(profileId, CatalogKind.MOVIE.apiName, entry.id)
+                                        } else null
+                                        initialResumePositionMs = state?.resumePositionMs ?: 0L
+                                        playing = entry
+                                        playUrl = url
+                                    }
+                                },
+                                onSeries = { series, list -> selectedSeries = series; episodes = list }
+                            )
+                        }
+                    )
+
+                    destination == "SETTINGS" -> SettingsScreen(
+                        playlistName = saved?.name ?: "My Playlist",
+                        online = online,
+                        busy = busy,
+                        status = status,
+                        preferredEngine = preferredEngine,
+                        onEngineChange = { engine ->
+                            playerPreferences.setPreferredEngine(engine)
+                            preferredEngine = engine
+                        },
+                        onRefreshAll = {
+                            val credentials = saved
+                            if (credentials != null && !busy) scope.launch { refreshAll(credentials) }
+                        },
+                        onChangePlaylist = {
+                            connected = false
+                            destination = "HOME"
+                        },
+                        onOpenGuide = { destination = "GUIDE" }
+                    )
+
                     destination == "HOME" -> HomeScreen(
                         playlistName = saved?.name ?: "My Playlist",
                         sectionStates = sectionStates,
@@ -528,7 +593,7 @@ fun ShawnApp() {
                             val credentials = saved
                             if (credentials != null && !busy) scope.launch { refreshAll(credentials) }
                         },
-                        onChangePlaylist = { connected = false }
+                        onChangePlaylist = { destination = "SETTINGS" }
                     )
 
                     activeKind != null -> SectionScreen(
@@ -831,6 +896,163 @@ private fun SectionSummaryTile(title: String, state: CatalogSectionStateEntity?,
             }
             Spacer(Modifier.width(7.dp))
             Icon(Icons.Outlined.ArrowForward, contentDescription = "Open $title", tint = Blue, modifier = Modifier.size(19.dp))
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.GlobalSearchScreen(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    items: androidx.paging.compose.LazyPagingItems<CatalogItemEntity>,
+    favoriteIds: Set<String>,
+    onFavorite: (CatalogItemEntity, Boolean) -> Unit,
+    onItem: (CatalogItemEntity) -> Unit
+) {
+    Column(Modifier.fillMaxWidth().weight(1f)) {
+        Text("SEARCH", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Find channels, movies and series in your library", color = Muted, fontSize = 11.sp)
+        Spacer(Modifier.height(12.dp))
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null, tint = Blue) },
+            trailingIcon = {
+                if (query.isNotBlank()) TextButton(onClick = { onQueryChange("") }) {
+                    Text("CLEAR", color = Blue, fontSize = 10.sp)
+                }
+            },
+            placeholder = { Text("Search all content…", color = Muted) },
+            shape = RoundedCornerShape(14.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Blue,
+                unfocusedBorderColor = Color(0xFF36546A),
+                focusedTextColor = TextPrimary,
+                unfocusedTextColor = TextPrimary,
+                cursorColor = Blue,
+                focusedContainerColor = Panel,
+                unfocusedContainerColor = Panel
+            )
+        )
+        Spacer(Modifier.height(8.dp))
+        if (query.isBlank()) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Outlined.Search, contentDescription = null, tint = Color(0xFF7297AD), modifier = Modifier.size(44.dp))
+                    Spacer(Modifier.height(8.dp))
+                    Text("Search your entire playlist", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                    Text("Live TV • Movies • Series", color = Muted, fontSize = 11.sp)
+                }
+            }
+        } else {
+            PagingContentList(
+                lazyItems = items,
+                onItem = onItem,
+                busy = false,
+                favoriteIds = favoriteIds,
+                onFavorite = onFavorite,
+                emptyText = "No results found for “$query”.",
+                kind = null
+            )
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.SettingsScreen(
+    playlistName: String,
+    online: Boolean,
+    busy: Boolean,
+    status: String,
+    preferredEngine: PlayerEngine,
+    onEngineChange: (PlayerEngine) -> Unit,
+    onRefreshAll: () -> Unit,
+    onChangePlaylist: () -> Unit,
+    onOpenGuide: () -> Unit
+) {
+    var engineMenu by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("SETTINGS", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            Text("Manage your playlist and playback experience", color = Muted, fontSize = 11.sp)
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(17.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("PLAYLIST ACCOUNT", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text(playlistName, color = TextPrimary, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(if (online) Green else Warning))
+                    Spacer(Modifier.width(7.dp))
+                    Text(if (online) "Connected • Network available" else "Offline • Local library available", color = Muted, fontSize = 11.sp)
+                }
+                Text(status, color = Muted, fontSize = 10.sp)
+                Button(
+                    onClick = onRefreshAll,
+                    enabled = online && !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Blue)
+                ) {
+                    Icon(Icons.Outlined.Refresh, contentDescription = null)
+                    Spacer(Modifier.width(7.dp))
+                    Text(if (busy) "REFRESHING…" else "REFRESH ALL CONTENT")
+                }
+                OutlinedButton(onClick = onChangePlaylist, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.PlaylistAdd, contentDescription = null)
+                    Spacer(Modifier.width(7.dp))
+                    Text("CHANGE PLAYLIST")
+                }
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(17.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("PLAYBACK", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text("Preferred video engine", color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                Text("The selected engine is used for the next stream. Automatic fallback remains available when VLC cannot play a stream.", color = Muted, fontSize = 10.sp)
+                Box {
+                    OutlinedButton(onClick = { engineMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (preferredEngine == PlayerEngine.VLC) "VLC Player • Recommended" else "Media3 Player")
+                    }
+                    DropdownMenu(expanded = engineMenu, onDismissRequest = { engineMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("VLC Player • Recommended") },
+                            onClick = { onEngineChange(PlayerEngine.VLC); engineMenu = false }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Media3 Player") },
+                            onClick = { onEngineChange(PlayerEngine.MEDIA3); engineMenu = false }
+                        )
+                    }
+                }
+                OutlinedButton(onClick = onOpenGuide, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Outlined.LiveTv, contentDescription = null)
+                    Spacer(Modifier.width(7.dp))
+                    Text("TV GUIDE & EPG SETTINGS")
+                }
+            }
+        }
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(17.dp),
+            colors = CardDefaults.cardColors(containerColor = Panel)
+        ) {
+            Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("ABOUT", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                Text("SHAWN IPTV PLAYER", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Text("Version 1.5.0 • Xtream Codes • Local catalogue • VLC / Media3 playback", color = Muted, fontSize = 10.sp)
+            }
         }
     }
 }
@@ -1479,13 +1701,13 @@ private fun formatEpgTime(epochMillis: Long): String =
 
 @Composable
 private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
+    var moreExpanded by remember { mutableStateOf(false) }
+    val moreDestinations = setOf("FAVORITES", "CONTINUE", "GUIDE", "SEARCH", "SETTINGS")
     val destinations = listOf(
-        "LIVE TV" to Icons.Outlined.LiveTv,
-        "MOVIES" to Icons.Outlined.Movie,
-        "TV SERIES" to Icons.Outlined.VideoLibrary,
-        "FAVORITES" to Icons.Outlined.Person,
-        "CONTINUE" to Icons.Outlined.PlaylistAdd,
-        "GUIDE" to Icons.Outlined.LiveTv
+        "HOME" to (Icons.Outlined.Home to "Home"),
+        "LIVE TV" to (Icons.Outlined.LiveTv to "Live"),
+        "MOVIES" to (Icons.Outlined.Movie to "Movies"),
+        "TV SERIES" to (Icons.Outlined.VideoLibrary to "Series")
     )
     NavigationBar(
         modifier = Modifier.fillMaxWidth(),
@@ -1493,20 +1715,12 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
         contentColor = TextPrimary,
         tonalElevation = 0.dp
     ) {
-        destinations.forEach { (destination, icon) ->
-            val label = when (destination) {
-                "LIVE TV" -> "Live"
-                "TV SERIES" -> "Series"
-                "FAVORITES" -> "Saved"
-                "CONTINUE" -> "Continue"
-                "GUIDE" -> "Guide"
-                else -> destination.lowercase().replaceFirstChar { it.uppercase() }
-            }
+        destinations.forEach { (destination, pair) ->
             NavigationBarItem(
                 selected = selected == destination,
-                onClick = { onSelect(destination) },
-                icon = { Icon(icon, contentDescription = label) },
-                label = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                onClick = { moreExpanded = false; onSelect(destination) },
+                icon = { Icon(pair.first, contentDescription = pair.second) },
+                label = { Text(pair.second, fontSize = 10.sp, maxLines = 1) },
                 alwaysShowLabel = true,
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = Blue,
@@ -1516,6 +1730,37 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
                     indicatorColor = PanelRaised
                 )
             )
+        }
+        Box {
+            NavigationBarItem(
+                selected = selected in moreDestinations,
+                onClick = { moreExpanded = true },
+                icon = { Icon(Icons.Outlined.Folder, contentDescription = "More") },
+                label = { Text("More", fontSize = 10.sp, maxLines = 1) },
+                alwaysShowLabel = true,
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = Blue,
+                    selectedTextColor = TextPrimary,
+                    unselectedIconColor = Muted,
+                    unselectedTextColor = Muted,
+                    indicatorColor = PanelRaised
+                )
+            )
+            DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                listOf(
+                    Triple("SEARCH", "Search", Icons.Outlined.Search),
+                    Triple("FAVORITES", "Favourites", Icons.Outlined.Star),
+                    Triple("CONTINUE", "Continue watching", Icons.Outlined.PlaylistAdd),
+                    Triple("GUIDE", "TV guide", Icons.Outlined.LiveTv),
+                    Triple("SETTINGS", "Settings", Icons.Outlined.Settings)
+                ).forEach { (destination, label, icon) ->
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        leadingIcon = { Icon(icon, contentDescription = null) },
+                        onClick = { moreExpanded = false; onSelect(destination) }
+                    )
+                }
+            }
         }
     }
 }

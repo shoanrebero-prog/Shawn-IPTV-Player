@@ -42,10 +42,23 @@ jobs:
       - name: Run Android lint
         run: gradle --no-daemon lintDebug
 
+      - name: Build release APK and AAB packages
+        run: gradle --no-daemon assembleRelease bundleRelease
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: shawn-iptv-player-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload unsigned release APK and AAB
+        uses: actions/upload-artifact@v4
+        with:
+          name: shawn-iptv-player-release-packages
+          path: |
+            app/build/outputs/apk/release/*.apk
+            app/build/outputs/bundle/release/*.aab
           if-no-files-found: error
           retention-days: 14

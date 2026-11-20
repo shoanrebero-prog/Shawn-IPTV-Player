@@ -125,13 +125,14 @@ fun ColumnScope.PremiumPlayerScreen(
     initialPositionMs: Long = 0L
 ) {
     val context = LocalContext.current
+    val playerPreferences = remember(context) { PlayerEnginePreferences(context) }
     val latestPlaybackProgress by rememberUpdatedState(onPlaybackProgress)
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
     var volumeLevel by remember(context) {
         mutableStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat())
     }
     val maxVolume = remember(context) { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
-    var activeEngine by remember(url) { mutableStateOf(PlayerEngine.VLC) }
+    var activeEngine by remember(url) { mutableStateOf(playerPreferences.preferredEngine()) }
     var controller by remember(url) { mutableStateOf<ShawnPlayerController?>(null) }
     var isPlaying by remember(url) { mutableStateOf(false) }
     var positionMs by remember(url) { mutableStateOf(0L) }
@@ -357,6 +358,7 @@ fun ColumnScope.PremiumPlayerScreen(
                             positionMs = position
                             durationMs = duration
                             isPlaying = playing
+                            latestPlaybackProgress(position, duration, playing)
                         },
                         onTracks = { audio, subtitles ->
                             audioTracks = audio
