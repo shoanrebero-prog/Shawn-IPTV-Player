@@ -1191,31 +1191,80 @@ private fun EpgGuideScreen(
     var message by remember { mutableStateOf("") }
     var guide by remember { mutableStateOf<List<EpgGuideChannel>>(emptyList()) }
     var programCount by remember { mutableIntStateOf(0) }
+    var xmltvChannels by remember { mutableStateOf<List<com.shawn.iptvplayer.data.local.EpgProgramEntity>>(emptyList()) }
+    var liveChannels by remember { mutableStateOf<List<com.shawn.iptvplayer.data.local.CatalogItemEntity>>(emptyList()) }
+    var showMapping by remember { mutableStateOf(false) }
+    var selectedChannelId by remember { mutableStateOf("") }
+    var selectedDay by remember { mutableIntStateOf(0) }
+    var schedule by remember { mutableStateOf<List<com.shawn.iptvplayer.data.local.EpgProgramEntity>>(emptyList()) }
     val scope = rememberCoroutineScope()
+
+    suspend fun reloadGuide(key: String) {
+        guide = repository.getEpgGuide(key)
+        programCount = repository.getEpgProgramCount(key)
+        xmltvChannels = repository.getEpgChannels(key)
+        liveChannels = repository.getLiveChannels(key)
+        if (selectedChannelId.isNotBlank()) {
+            schedule = repository.getEpgScheduleForDay(key, selectedChannelId, selectedDay)
+        }
+    }
 
     LaunchedEffect(profileId) {
         val key = profileId ?: return@LaunchedEffect
+        reloadGuide(key)
         while (true) {
-            guide = repository.getEpgGuide(key)
-            programCount = repository.getEpgProgramCount(key)
-            delay(60_000)
+            delay(60_000L)
+            reloadGuide(key)
+        }
+    }
+
+    LaunchedEffect(selectedChannelId, selectedDay, profileId) {
+        val key = profileId ?: return@LaunchedEffect
+        if (selectedChannelId.isNotBlank()) {
+            schedule = repository.getEpgScheduleForDay(key, selectedChannelId, selectedDay)
+        }
+    }
+
+    fun importGuide() {
+        val key = profileId
+        if (key == null) {
+            message = "Connect your IPTV playlist before importing a guide."
+            return
+        }
+        scope.launch {
+            importing = true
+            message = "Downloading and matching XMLTV programmes…"
+            try {
+                val result = repository.importEpgFromUrl(key, sourceUrl)
+                preferences.edit().putString("xmltv_url", sourceUrl.trim()).apply()
+                message = "Imported ${result.importedPrograms} programmes. Matched ${result.matchedChannels} channels; ${result.unmatchedChannels} need manual matching."
+                reloadGuide(key)
+            } catch (error: Exception) {
+                message = error.message ?: "Could not import this XMLTV source."
+            } finally {
+                importing = false
+            }
         }
     }
 
     Column(Modifier.fillMaxSize()) {
-        Text("TV GUIDE", color = TextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-        Spacer(Modifier.height(4.dp))
-        Text("Independent XMLTV programme guide", color = Muted, fontSize = 11.sp)
-        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("TV GUIDE", color = TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Independent XMLTV • Now, Next & 7-day schedule", color = Muted, fontSize = 10.sp)
+            }
+            Text("$programCount", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(8.dp))
 
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Panel),
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(14.dp)
         ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                Text("EPG SOURCE", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(6.dp))
+            Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                Text("EPG SOURCE", color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(4.dp))
                 OutlinedTextField(
                     value = sourceUrl,
                     onValueChange = { sourceUrl = it },
@@ -1232,99 +1281,176 @@ private fun EpgGuideScreen(
                         cursorColor = Blue
                     )
                 )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        val key = profileId
-                        if (key == null) {
-                            message = "Connect your IPTV playlist before importing a guide."
-                        } else {
-                            scope.launch {
-                                importing = true
-                                message = "Downloading and matching XMLTV programmes…"
-                                try {
-                                    val result = repository.importEpgFromUrl(key, sourceUrl)
-                                    preferences.edit().putString("xmltv_url", sourceUrl.trim()).apply()
-                                    message = "Imported ${result.importedPrograms} programmes. Matched ${result.matchedChannels} channels; ${result.unmatchedChannels} need a channel-name match."
-                                    guide = repository.getEpgGuide(key)
-                                    programCount = result.importedPrograms
-                                } catch (error: Exception) {
-                                    message = error.message ?: "Could not import this XMLTV source."
-                                } finally {
-                                    importing = false
-                                }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { importGuide() },
+                        enabled = !importing && sourceUrl.isNotBlank(),
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Blue),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    ) {
+                        if (importing) CircularProgressIndicator(Modifier.size(16.dp), color = Color.White, strokeWidth = 2.dp)
+                        else Text("IMPORT / REFRESH", fontSize = 10.sp)
+                    }
+                    OutlinedButton(
+                        onClick = { showMapping = true },
+                        enabled = xmltvChannels.isNotEmpty() && liveChannels.isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    ) { Text("MATCH CHANNELS", fontSize = 10.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            val key = profileId
+                            if (key != null) scope.launch {
+                                repository.clearEpgData(key)
+                                preferences.edit().remove("xmltv_url").apply()
+                                sourceUrl = ""
+                                selectedChannelId = ""
+                                schedule = emptyList()
+                                message = "EPG source and imported guide removed."
+                                reloadGuide(key)
                             }
-                        }
-                    },
-                    enabled = !importing && sourceUrl.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Blue)
-                ) {
-                    if (importing) CircularProgressIndicator(
-                        modifier = Modifier.size(17.dp),
-                        color = Color.White,
-                        strokeWidth = 2.dp
-                    ) else Text("IMPORT XMLTV GUIDE")
+                        },
+                        enabled = sourceUrl.isNotBlank() || programCount > 0,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    ) { Text("REMOVE", fontSize = 10.sp) }
                 }
                 if (message.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(message, color = Muted, fontSize = 11.sp)
+                    Spacer(Modifier.height(5.dp))
+                    Text(message, color = Muted, fontSize = 10.sp)
                 }
             }
         }
 
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("NOW & NEXT", color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text("$programCount programmes", color = Muted, fontSize = 10.sp)
-        }
         Spacer(Modifier.height(8.dp))
-
         if (profileId == null) {
             EpgEmptyState("Connect your IPTV playlist to set up an independent TV guide.", Modifier.weight(1f))
         } else if (programCount == 0) {
-            EpgEmptyState("No TV guide is configured. Live TV will continue working normally. Add an XMLTV URL above to enable programme information.", Modifier.weight(1f))
+            EpgEmptyState("No guide is configured. Live TV continues working normally. Add an XMLTV URL to import programme information.", Modifier.weight(1f))
         } else if (guide.isEmpty()) {
-            EpgEmptyState("The guide was imported, but no current or upcoming programmes matched your Live TV channel names. Check channel names or import a different XMLTV source.", Modifier.weight(1f))
+            EpgEmptyState("Guide data is imported, but no current or upcoming programmes are matched. Use MATCH CHANNELS to link XMLTV channels manually.", Modifier.weight(1f))
         } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("LIVE CHANNELS", color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                Text("Select SCHEDULE for 7 days", color = Muted, fontSize = 9.sp)
+            }
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 12.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(bottom = 8.dp)
             ) {
                 items(guide, key = { it.itemId }) { channel ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(containerColor = Panel),
-                        shape = RoundedCornerShape(14.dp)
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            ChannelArtwork(imageUrl = channel.iconUrl)
-                            Spacer(Modifier.width(10.dp))
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(channel.channelName, color = TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                if (channel.current != null) {
-                                    Text("NOW • ${channel.current.title}", color = Green, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text("${formatEpgTime(channel.current.startTimeUtc)} – ${formatEpgTime(channel.current.endTimeUtc)}", color = Muted, fontSize = 10.sp)
-                                } else {
-                                    Text("No programme currently listed", color = Muted, fontSize = 10.sp)
+                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                ChannelArtwork(imageUrl = channel.iconUrl)
+                                Spacer(Modifier.width(8.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(channel.channelName, color = TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    if (channel.current != null) {
+                                        Text("NOW • ${channel.current.title}", color = Green, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text("${formatEpgTime(channel.current.startTimeUtc)} – ${formatEpgTime(channel.current.endTimeUtc)}", color = Muted, fontSize = 9.sp)
+                                    } else Text("No current programme listed", color = Muted, fontSize = 9.sp)
+                                    channel.next?.let { Text("NEXT • ${it.title}", color = TextPrimary, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                 }
-                                channel.next?.let {
-                                    Text("NEXT • ${it.title}", color = TextPrimary, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                    Text(formatEpgTime(it.startTimeUtc), color = Muted, fontSize = 10.sp)
+                                Column(horizontalAlignment = Alignment.End) {
+                                    TextButton(onClick = { onWatch(channel.itemId) }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                                        Text("WATCH", color = Blue, fontSize = 9.sp)
+                                    }
+                                    TextButton(onClick = {
+                                        selectedChannelId = channel.itemId
+                                        selectedDay = 0
+                                    }, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp)) {
+                                        Text(if (selectedChannelId == channel.itemId) "SCHEDULE ✓" else "SCHEDULE", color = Blue, fontSize = 9.sp)
+                                    }
                                 }
                             }
-                            TextButton(onClick = { onWatch(channel.itemId) }) {
-                                Text("WATCH", color = Blue, fontSize = 10.sp)
+                            if (selectedChannelId == channel.itemId) {
+                                Spacer(Modifier.height(6.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    (0..6).forEach { day ->
+                                        TextButton(
+                                            onClick = { selectedDay = day },
+                                            contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp)
+                                        ) {
+                                            Text(
+                                                when (day) { 0 -> "TODAY"; 1 -> "TMR"; else -> "+$day" },
+                                                color = if (selectedDay == day) Blue else Muted,
+                                                fontSize = 9.sp,
+                                                fontWeight = if (selectedDay == day) FontWeight.Bold else FontWeight.Normal
+                                            )
+                                        }
+                                    }
+                                }
+                                if (schedule.isEmpty()) {
+                                    Text("No programmes scheduled for this day.", color = Muted, fontSize = 10.sp)
+                                } else {
+                                    schedule.forEach { program ->
+                                        Divider(color = Color(0xFF294254), thickness = 0.5.dp)
+                                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                                            Text(formatEpgTime(program.startTimeUtc), color = Blue, fontSize = 10.sp, modifier = Modifier.width(58.dp))
+                                            Column(Modifier.weight(1f)) {
+                                                Text(program.title, color = TextPrimary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                                if (program.description.isNotBlank()) Text(program.description, color = Muted, fontSize = 9.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                            }
+                                            Text(formatEpgTime(program.endTimeUtc), color = Muted, fontSize = 9.sp)
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showMapping) {
+        AlertDialog(
+            onDismissRequest = { showMapping = false },
+            title = { Text("Match XMLTV channels", color = TextPrimary) },
+            text = {
+                LazyColumn(Modifier.heightIn(max = 480.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(xmltvChannels, key = { it.channelId }) { xmlChannel ->
+                        var expanded by remember(xmlChannel.channelId) { mutableStateOf(false) }
+                        val currentMatch = liveChannels.firstOrNull { it.itemId == xmlChannel.matchedItemId }
+                        Column(Modifier.fillMaxWidth()) {
+                            Text(xmlChannel.channelName.ifBlank { xmlChannel.channelId }, color = TextPrimary, fontSize = 11.sp)
+                            Box {
+                                OutlinedButton(onClick = { expanded = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text(currentMatch?.name ?: "Select Live TV channel", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                                DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                                    liveChannels.forEach { live ->
+                                        DropdownMenuItem(
+                                            text = { Text(live.name, maxLines = 1) },
+                                            onClick = {
+                                                val key = profileId
+                                                if (key != null) scope.launch {
+                                                    repository.mapEpgChannel(key, xmlChannel.channelId, live.itemId)
+                                                    reloadGuide(key)
+                                                }
+                                                expanded = false
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showMapping = false }) { Text("DONE", color = Blue) }
+            },
+            containerColor = Panel
+        )
     }
 }
 
