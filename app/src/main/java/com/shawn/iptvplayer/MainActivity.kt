@@ -360,9 +360,13 @@ fun ShawnApp() {
                         onPlay = { episode ->
                             val credentials = saved
                             if (credentials != null) {
-                                initialResumePositionMs = 0L
-                                playing = episode
-                                playUrl = XtreamClient.streamUrl(credentials, episode)
+                                scope.launch {
+                                    val key = profileId
+                                    val state = if (key != null) repository.getUserMediaState(key, "EPISODE", episode.id) else null
+                                    initialResumePositionMs = state?.resumePositionMs ?: 0L
+                                    playing = episode
+                                    playUrl = XtreamClient.streamUrl(credentials, episode)
+                                }
                             }
                         },
                         onBack = { selectedSeries = null }
