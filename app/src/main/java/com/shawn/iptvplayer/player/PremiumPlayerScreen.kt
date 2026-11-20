@@ -171,8 +171,8 @@ fun ColumnScope.PremiumPlayerScreen(
 
     BackHandler(enabled = fullscreen) { fullscreen = false }
 
-    LaunchedEffect(controller, initialPositionMs) {
-        if (initialPositionMs > 0L && controller != null) {
+    LaunchedEffect(controller, initialPositionMs, isPlaying) {
+        if (initialPositionMs > 0L && controller != null && isPlaying) {
             controller?.seekTo(initialPositionMs)
             statusMessage = "Resuming from saved position"
         }
