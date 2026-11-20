@@ -97,9 +97,8 @@ class CatalogRepository(context: Context) {
         categoryId: String?,
         sort: CatalogSort
     ): Flow<PagingData<CatalogItemEntity>> {
-        val matchQuery = toFtsQuery(query)
-        // Avoid invalid SQLite FTS MATCH expressions for punctuation-only input.
-        if (matchQuery.isBlank()) return flowOf(PagingData.empty())
+        val searchText = query.trim()
+        if (searchText.isBlank()) return flowOf(PagingData.empty())
         return Pager(
             config = PagingConfig(
                 pageSize = 50,
@@ -111,7 +110,7 @@ class CatalogRepository(context: Context) {
             pagingSourceFactory = {
                 dao.search(
                     profileId = profileId,
-                    matchQuery = matchQuery,
+                    searchText = searchText,
                     kind = kind?.apiName,
                     categoryId = categoryId,
                     sortOrder = sort.value
