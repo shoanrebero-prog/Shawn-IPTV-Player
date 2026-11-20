@@ -181,8 +181,9 @@ fun ShawnApp() {
     }
     val categories by categoriesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val categoryCountFlow = remember(profileId, activeKind, selectedCategory) {
-        if (profileId == null || activeKind == null || selectedCategory == null) flowOf(0)
-        else repository.observeCategoryItemCount(profileId, activeKind, selectedCategory)
+        val categoryId = selectedCategory
+        if (profileId == null || activeKind == null || categoryId == null) flowOf(0)
+        else repository.observeCategoryItemCount(profileId, activeKind, categoryId)
     }
     val selectedCategoryItemCount by categoryCountFlow.collectAsStateWithLifecycle(initialValue = 0)
 
