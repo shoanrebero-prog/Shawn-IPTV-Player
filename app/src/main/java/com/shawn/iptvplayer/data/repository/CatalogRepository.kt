@@ -155,7 +155,12 @@ class CatalogRepository(context: Context) {
         itemId: String,
         positionMs: Long,
         durationMs: Long,
-        newPlayback: Boolean = false
+        newPlayback: Boolean = false,
+        mediaName: String = "",
+        iconUrl: String = "",
+        categoryName: String = "",
+        extension: String = "mp4",
+        season: String = ""
     ) {
         dao.recordPlaybackProgress(
             profileId = profileId,
@@ -164,7 +169,12 @@ class CatalogRepository(context: Context) {
             watchedAt = System.currentTimeMillis(),
             positionMs = positionMs.coerceAtLeast(0),
             durationMs = durationMs.coerceAtLeast(0),
-            newPlayback = newPlayback
+            newPlayback = newPlayback,
+            mediaName = mediaName,
+            iconUrl = iconUrl,
+            categoryName = categoryName,
+            extension = extension,
+            season = season
         )
     }
 
@@ -173,6 +183,12 @@ class CatalogRepository(context: Context) {
 
     fun observeContinueWatching(profileId: String): Flow<List<UserMediaStateEntity>> =
         dao.observeContinueWatching(profileId)
+
+    fun observeContinueWatchingEpisodes(profileId: String): Flow<List<UserMediaStateEntity>> =
+        dao.observeContinueWatchingEpisodes(profileId)
+
+    suspend fun clearAllPlaybackProgress(profileId: String) =
+        dao.clearAllPlaybackProgress(profileId)
 
     fun observeFavoriteItems(profileId: String): Flow<List<CatalogItemEntity>> =
         dao.observeFavoriteCatalogItems(profileId)
