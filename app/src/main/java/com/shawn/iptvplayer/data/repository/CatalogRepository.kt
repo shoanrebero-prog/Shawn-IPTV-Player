@@ -21,6 +21,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flatMapLatest
 
 enum class CatalogSort(val value: String, val label: String) {
@@ -97,6 +98,8 @@ class CatalogRepository(context: Context) {
         sort: CatalogSort
     ): Flow<PagingData<CatalogItemEntity>> {
         val matchQuery = toFtsQuery(query)
+        // Avoid invalid SQLite FTS MATCH expressions for punctuation-only input.
+        if (matchQuery.isBlank()) return flowOf(PagingData.empty())
         return Pager(
             config = PagingConfig(
                 pageSize = 50,
