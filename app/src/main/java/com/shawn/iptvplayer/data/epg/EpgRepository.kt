@@ -11,6 +11,14 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 
+data class EpgGuideChannel(
+    val itemId: String,
+    val channelName: String,
+    val iconUrl: String,
+    val current: EpgProgramEntity?,
+    val next: EpgProgramEntity?
+)
+
 data class EpgImportResult(
     val importedPrograms: Int,
     val matchedChannels: Int,
@@ -77,6 +85,27 @@ class EpgRepository(private val dao: CatalogDao) {
                 matchedChannels = matched,
                 unmatchedChannels = (total - matched).coerceAtLeast(0)
             )
+        }
+
+    suspend fun guide(profileId: String, windowHours: Int = 6): List<EpgGuideChannel> =
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val liveItems = dao.getActiveLiveItems(profileId)
+            val programs = dao.getEpgWindow(
+                profileId,
+                now,
+                now + windowHours.coerceIn(1, 24) * 60L * 60L * 1000L
+            ).groupBy { it.matchedItemId }
+
+            liveItems.mapNotNull { channel ->
+                val schedule = programs[channel.itemId].orEmpty()
+                val current = schedule.firstOrNull {
+                    it.startTimeUtc <= now && it.endTimeUtc > now
+                }
+                val next = schedule.firstOrNull { it.startTimeUtc > now }
+                if (current == null && next == null) null
+                else EpgGuideChannel(channel.itemId, channel.name, channel.iconUrl, current, next)
+            }
         }
 
     suspend fun programCount(profileId: String): Int = dao.countEpgPrograms(profileId)
