@@ -1188,7 +1188,7 @@ private fun EpgGuideScreen(
     }
     val sourcePreferenceKey = remember(profileId) { profileId?.let { "xmltv_url_$it" } ?: "xmltv_url" }
     var sourceUrl by remember(profileId) {
-        mutableStateOf(preferences.getString(sourcePreferenceKey, "").orEmpty())
+        mutableStateOf((preferences.getString(sourcePreferenceKey, null) ?: preferences.getString("xmltv_url", "")).orEmpty())
     }
     var importing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -1215,8 +1215,12 @@ private fun EpgGuideScreen(
     LaunchedEffect(profileId) {
         val key = profileId ?: return@LaunchedEffect
         reloadGuide(key)
-        val savedSource = preferences.getString("xmltv_url_$key", "").orEmpty()
-        if (savedSource.isNotBlank()) EpgRefreshScheduler.schedule(context, key, savedSource)
+        val savedSource = (preferences.getString("xmltv_url_$key", null)
+            ?: preferences.getString("xmltv_url", "")).orEmpty()
+        if (savedSource.isNotBlank()) {
+            preferences.edit().putString("xmltv_url_$key", savedSource).apply()
+            EpgRefreshScheduler.schedule(context, key, savedSource)
+        }
         while (true) {
             delay(60_000L)
             reloadGuide(key)
