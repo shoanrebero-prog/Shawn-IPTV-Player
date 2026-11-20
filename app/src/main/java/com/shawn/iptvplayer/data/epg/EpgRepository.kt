@@ -5,6 +5,7 @@ import com.shawn.iptvplayer.data.local.EpgProgramEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import java.io.IOException
 import java.io.InputStream
@@ -85,7 +86,7 @@ class EpgRepository(private val dao: CatalogDao) {
 
     private fun String.toHttpTvUrl(): String {
         val parsed = try {
-            okhttp3.HttpUrl.Companion.toHttpUrl(this)
+            this.toHttpUrl()
         } catch (_: Exception) {
             throw IllegalArgumentException("Enter a valid HTTP or HTTPS XMLTV URL.")
         }
