@@ -113,8 +113,14 @@ interface ShawnPlayerController {
 }
 
 @Composable
-fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String, onFullscreenChange: (Boolean) -> Unit = {}) {
+fun ColumnScope.PremiumPlayerScreen(
+    entry: XtreamEntry,
+    url: String,
+    onFullscreenChange: (Boolean) -> Unit = {},
+    onPlaybackProgress: (Long, Long, Boolean) -> Unit = { _, _, _ -> }
+) {
     val context = LocalContext.current
+    val latestPlaybackProgress by rememberUpdatedState(onPlaybackProgress)
     val preferences = remember { PlayerEnginePreferences(context) }
     var preferredEngine by remember { mutableStateOf(preferences.preferredEngine()) }
     var activeEngine by remember(url, preferredEngine) { mutableStateOf(preferredEngine) }
@@ -298,6 +304,7 @@ fun ColumnScope.PremiumPlayerScreen(entry: XtreamEntry, url: String, onFullscree
                             positionMs = position
                             durationMs = duration
                             isPlaying = playing
+                            latestPlaybackProgress(position, duration, playing)
                         },
                         onTracks = { audio, subtitles ->
                             audioTracks = audio
