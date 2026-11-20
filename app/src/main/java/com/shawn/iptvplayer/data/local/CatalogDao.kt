@@ -227,6 +227,37 @@ interface CatalogDao {
     fun observeContinueWatching(profileId: String): Flow<List<UserMediaStateEntity>>
 
     @Query("""
+        SELECT i.* FROM catalog_items AS i
+        INNER JOIN catalog_section_state AS s
+            ON i.profileId = s.profileId AND i.kind = s.kind AND i.snapshotId = s.snapshotId
+        INNER JOIN user_media_state AS u
+            ON i.profileId = u.profileId AND i.kind = u.kind AND i.itemId = u.itemId
+        WHERE i.profileId = :profileId AND u.isFavorite = 1
+        ORDER BY u.lastWatchedAt DESC, i.name COLLATE NOCASE
+    """)
+    fun observeFavoriteCatalogItems(profileId: String): Flow<List<CatalogItemEntity>>
+
+    @Query("""
+        SELECT i.* FROM catalog_items AS i
+        INNER JOIN catalog_section_state AS s
+            ON i.profileId = s.profileId AND i.kind = s.kind AND i.snapshotId = s.snapshotId
+        INNER JOIN user_media_state AS u
+            ON i.profileId = u.profileId AND i.kind = u.kind AND i.itemId = u.itemId
+        WHERE i.profileId = :profileId
+          AND u.resumePositionMs > 0
+          AND (u.durationMs <= 0 OR u.resumePositionMs < u.durationMs - 60000)
+        ORDER BY u.lastWatchedAt DESC
+    """)
+    fun observeContinueWatchingItems(profileId: String): Flow<List<CatalogItemEntity>>
+
+    @Query("""
+        SELECT * FROM user_media_state
+        WHERE profileId = :profileId AND kind = :kind AND itemId = :itemId
+        LIMIT 1
+    """)
+    suspend fun getUserMediaState(profileId: String, kind: String, itemId: String): UserMediaStateEntity?
+
+    @Query("""
         UPDATE user_media_state
         SET lastWatchedAt = 0,
             resumePositionMs = 0,
