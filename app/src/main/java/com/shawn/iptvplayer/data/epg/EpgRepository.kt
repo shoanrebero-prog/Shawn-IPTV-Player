@@ -108,6 +108,31 @@ class EpgRepository(private val dao: CatalogDao) {
             }
         }
 
+
+    suspend fun channels(profileId: String): List<EpgProgramEntity> =
+        withContext(Dispatchers.IO) { dao.getEpgChannels(profileId) }
+
+    suspend fun mapChannel(profileId: String, xmltvChannelId: String, liveItemId: String) =
+        withContext(Dispatchers.IO) {
+            dao.setEpgChannelMatch(profileId, xmltvChannelId, liveItemId)
+        }
+
+    suspend fun scheduleForDay(
+        profileId: String,
+        liveItemId: String,
+        dayOffset: Int
+    ): List<EpgProgramEntity> = withContext(Dispatchers.IO) {
+        val calendar = java.util.Calendar.getInstance()
+        calendar.add(java.util.Calendar.DAY_OF_YEAR, dayOffset.coerceIn(0, 6))
+        calendar.set(java.util.Calendar.HOUR_OF_DAY, 0)
+        calendar.set(java.util.Calendar.MINUTE, 0)
+        calendar.set(java.util.Calendar.SECOND, 0)
+        calendar.set(java.util.Calendar.MILLISECOND, 0)
+        val from = calendar.timeInMillis
+        calendar.add(java.util.Calendar.DAY_OF_YEAR, 1)
+        dao.getEpgScheduleForDay(profileId, liveItemId, from, calendar.timeInMillis)
+    }
+
     suspend fun programCount(profileId: String): Int = dao.countEpgPrograms(profileId)
 
     private fun normalize(value: String): String =
