@@ -30,6 +30,7 @@ import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Sort
@@ -389,6 +390,12 @@ fun ShawnApp() {
                         subtitle = "Pick up where you left off",
                         items = continueItems,
                         emptyMessage = "Movies and episodes with saved progress will appear here.",
+                        onClearProgress = { item ->
+                            val key = profileId
+                            if (key != null) scope.launch {
+                                repository.clearPlaybackProgress(key, item.kind, item.itemId)
+                            }
+                        },
                         onItem = { item ->
                             openCatalogItem(
                                 item = item,
@@ -1124,7 +1131,8 @@ private fun ColumnScope.PersonalLibraryScreen(
     items: List<CatalogItemEntity>,
     emptyMessage: String,
     onItem: (CatalogItemEntity) -> Unit,
-    onRemoveFavorite: ((CatalogItemEntity) -> Unit)? = null
+    onRemoveFavorite: ((CatalogItemEntity) -> Unit)? = null,
+    onClearProgress: ((CatalogItemEntity) -> Unit)? = null
 ) {
     Column(Modifier.fillMaxWidth().weight(1f)) {
         Text(title, color = TextPrimary, fontSize = 21.sp, fontWeight = FontWeight.Bold)
@@ -1157,12 +1165,18 @@ private fun ColumnScope.PersonalLibraryScreen(
                             Text(item.name, color = TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text("${item.kind} • ${item.categoryName.ifBlank { "Uncategorised" }}", color = Muted, fontSize = 10.sp)
                         }
-                        if (onRemoveFavorite != null) {
-                            IconButton(onClick = { onRemoveFavorite(item) }) {
-                                Icon(Icons.Outlined.Person, contentDescription = "Remove from favourites", tint = Blue)
+                        when {
+                            onRemoveFavorite != null -> {
+                                IconButton(onClick = { onRemoveFavorite(item) }) {
+                                    Icon(Icons.Outlined.Star, contentDescription = "Remove from favourites", tint = Blue)
+                                }
                             }
-                        } else {
-                            Icon(Icons.Outlined.PlaylistAdd, contentDescription = "Continue watching", tint = Blue)
+                            onClearProgress != null -> {
+                                IconButton(onClick = { onClearProgress(item) }) {
+                                    Icon(Icons.Outlined.Delete, contentDescription = "Remove from Continue Watching", tint = Muted)
+                                }
+                            }
+                            else -> Icon(Icons.Outlined.PlaylistAdd, contentDescription = "Open item", tint = Blue)
                         }
                     }
                 }
