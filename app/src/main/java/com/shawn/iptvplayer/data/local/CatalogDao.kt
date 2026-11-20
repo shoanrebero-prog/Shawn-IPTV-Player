@@ -324,6 +324,12 @@ interface CatalogDao {
     @Query("DELETE FROM epg_programs WHERE profileId = :profileId")
     suspend fun clearEpgPrograms(profileId: String)
 
+    @Transaction
+    suspend fun replaceEpgPrograms(profileId: String, programs: List<EpgProgramEntity>) {
+        clearEpgPrograms(profileId)
+        programs.chunked(500).forEach { batch -> insertEpgPrograms(batch) }
+    }
+
     @Query("""
         SELECT * FROM epg_programs
         WHERE profileId = :profileId AND matchedItemId = :itemId
