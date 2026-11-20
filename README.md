@@ -51,8 +51,11 @@ For a normal recent Android phone, install the ARM64 variant. Use the universal 
 - Preserves favourites and playback progress when the Xtream catalogue is refreshed.
 - Stores last-watched time, resume position, duration and play count.
 - Migrates existing favourite and watch-progress flags from database version 1 without destructive migration.
+- Database version 3 stores episode titles, artwork, season and stream extension with playback history.
+- Saves and resumes Series episode progress independently of the active catalogue snapshot.
+- Adds individual episode history removal and a clear-all playback history action.
 - Adds Favourites and Continue Watching screens backed by the active catalogue snapshot.
 - Adds star controls to Live TV rows and Movie/Series poster cards.
-- Persists Movie playback progress and resumes from the saved position.
+- Persists Movie and Series episode playback progress and resumes from the saved position.
 - Displays the item count for the selected category rather than the entire section.
-- Device testing and CI verification remain outstanding; Series episode resume and playback history management are not yet complete.
+- CI build and unit-test verification must pass on the latest commit. Physical-device testing remains outstanding for VLC/Media3 playback, resume, orientation, search and database migration.
