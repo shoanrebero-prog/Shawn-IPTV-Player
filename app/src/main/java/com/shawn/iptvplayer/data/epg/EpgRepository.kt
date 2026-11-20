@@ -122,6 +122,6 @@ class EpgRepository(private val dao: CatalogDao) {
         if (parsed.scheme != "https" && parsed.scheme != "http") {
             throw IllegalArgumentException("EPG sources must use HTTP or HTTPS.")
         }
-        return parsed
+        return parsed.toString()
     }
 }
