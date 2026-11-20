@@ -347,6 +347,7 @@ fun ShawnApp() {
                         onPlay = { episode ->
                             val credentials = saved
                             if (credentials != null) {
+                                initialResumePositionMs = 0L
                                 playing = episode
                                 playUrl = XtreamClient.streamUrl(credentials, episode)
                             }
