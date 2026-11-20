@@ -8,7 +8,9 @@ import android.net.NetworkRequest
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 
+/** Observes validated internet connectivity, not merely an available Wi-Fi/mobile link. */
 class NetworkMonitor(context: Context) {
     private val connectivityManager =
         context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
@@ -18,13 +20,19 @@ class NetworkMonitor(context: Context) {
             val network = connectivityManager.activeNetwork ?: return false
             val capabilities = connectivityManager.getNetworkCapabilities(network) ?: return false
             return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) ||
-                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_RESTRICTED))
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
         }
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                trySend(true)
+                // Validation is asynchronous; wait for onCapabilitiesChanged before reporting online.
+                trySend(isOnline())
+            }
+
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                val validated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                trySend(validated || isOnline())
             }
 
             override fun onLost(network: Network) {
@@ -51,5 +59,5 @@ class NetworkMonitor(context: Context) {
         awaitClose {
             runCatching { connectivityManager.unregisterNetworkCallback(callback) }
         }
-    }
+    }.distinctUntilChanged()
 }
