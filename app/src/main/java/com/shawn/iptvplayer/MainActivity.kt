@@ -1186,7 +1186,10 @@ private fun EpgGuideScreen(
     val preferences = remember {
         context.getSharedPreferences("shawn_epg_preferences", android.content.Context.MODE_PRIVATE)
     }
-    var sourceUrl by remember { mutableStateOf(preferences.getString("xmltv_url", "").orEmpty()) }
+    val sourcePreferenceKey = remember(profileId) { profileId?.let { "xmltv_url_$it" } ?: "xmltv_url" }
+    var sourceUrl by remember(profileId) {
+        mutableStateOf(preferences.getString(sourcePreferenceKey, "").orEmpty())
+    }
     var importing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     var guide by remember { mutableStateOf<List<EpgGuideChannel>>(emptyList()) }
@@ -1212,6 +1215,8 @@ private fun EpgGuideScreen(
     LaunchedEffect(profileId) {
         val key = profileId ?: return@LaunchedEffect
         reloadGuide(key)
+        val savedSource = preferences.getString("xmltv_url_$key", "").orEmpty()
+        if (savedSource.isNotBlank()) EpgRefreshScheduler.schedule(context, key, savedSource)
         while (true) {
             delay(60_000L)
             reloadGuide(key)
@@ -1236,7 +1241,8 @@ private fun EpgGuideScreen(
             message = "Downloading and matching XMLTV programmes…"
             try {
                 val result = repository.importEpgFromUrl(key, sourceUrl)
-                preferences.edit().putString("xmltv_url", sourceUrl.trim()).apply()
+                preferences.edit().putString("xmltv_url_$key", sourceUrl.trim()).apply()
+                EpgRefreshScheduler.schedule(context, key, sourceUrl.trim())
                 message = "Imported ${result.importedPrograms} programmes. Matched ${result.matchedChannels} channels; ${result.unmatchedChannels} need manual matching."
                 reloadGuide(key)
             } catch (error: Exception) {
@@ -1304,7 +1310,8 @@ private fun EpgGuideScreen(
                             val key = profileId
                             if (key != null) scope.launch {
                                 repository.clearEpgData(key)
-                                preferences.edit().remove("xmltv_url").apply()
+                                EpgRefreshScheduler.cancel(context, key)
+                                preferences.edit().remove("xmltv_url_$key").apply()
                                 sourceUrl = ""
                                 selectedChannelId = ""
                                 schedule = emptyList()
