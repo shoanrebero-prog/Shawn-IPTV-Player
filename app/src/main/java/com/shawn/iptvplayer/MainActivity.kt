@@ -166,6 +166,11 @@ fun ShawnApp() {
         else repository.observeContinueWatchingItems(profileId)
     }
     val continueItems by continueItemsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val continueEpisodeFlow = remember(profileId) {
+        if (profileId == null) flowOf(emptyList())
+        else repository.observeContinueWatchingEpisodes(profileId)
+    }
+    val continueEpisodeItems by continueEpisodeFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val favoriteIds = remember(favoriteItems) { favoriteItems.map { "${it.kind}:${it.itemId}" }.toSet() }
 
     val activeKind = when (destination) {
@@ -321,7 +326,7 @@ fun ShawnApp() {
                         onPlaybackProgress = { position, duration, isPlaying ->
                             val entry = playing
                             val key = profileId
-                            if (entry != null && key != null && entry.kind == MediaKind.MOVIE &&
+                            if (entry != null && key != null && entry.kind in setOf(MediaKind.MOVIE, MediaKind.EPISODE) &&
                                 (kotlin.math.abs(position - lastPersistedProgressMs) >= 5000L ||
                                     (!isPlaying && position != lastPersistedProgressMs))
                             ) {
@@ -331,11 +336,16 @@ fun ShawnApp() {
                                 scope.launch {
                                     repository.recordPlaybackProgress(
                                         profileId = key,
-                                        kind = CatalogKind.MOVIE.apiName,
+                                        kind = if (entry.kind == MediaKind.EPISODE) "EPISODE" else CatalogKind.MOVIE.apiName,
                                         itemId = entry.id,
                                         positionMs = position,
                                         durationMs = duration,
-                                        newPlayback = countThisPlayback
+                                        newPlayback = countThisPlayback,
+                                        mediaName = entry.name,
+                                        iconUrl = entry.icon,
+                                        categoryName = if (entry.kind == MediaKind.EPISODE) "Season ${entry.season}" else "Movies",
+                                        extension = entry.extension,
+                                        season = entry.season
                                     )
                                 }
                             }
@@ -391,6 +401,34 @@ fun ShawnApp() {
                         subtitle = "Pick up where you left off",
                         items = continueItems,
                         emptyMessage = "Movies and episodes with saved progress will appear here.",
+                        episodeItems = continueEpisodeItems,
+                        onClearAllProgress = {
+                            val key = profileId
+                            if (key != null) scope.launch { repository.clearAllPlaybackProgress(key) }
+                        },
+                        onEpisode = { state ->
+                            val credentials = saved
+                            if (credentials != null) {
+                                val episode = XtreamEntry(
+                                    id = state.itemId,
+                                    name = state.mediaName.ifBlank { "Episode ${state.itemId}" },
+                                    icon = state.iconUrl,
+                                    categoryId = "",
+                                    extension = state.extension,
+                                    kind = MediaKind.EPISODE,
+                                    season = state.season
+                                )
+                                initialResumePositionMs = state.resumePositionMs
+                                playing = episode
+                                playUrl = XtreamClient.streamUrl(credentials, episode)
+                            }
+                        },
+                        onClearEpisode = { state ->
+                            val key = profileId
+                            if (key != null) scope.launch {
+                                repository.clearPlaybackProgress(key, "EPISODE", state.itemId)
+                            }
+                        },
                         onClearProgress = { item ->
                             val key = profileId
                             if (key != null) scope.launch {
