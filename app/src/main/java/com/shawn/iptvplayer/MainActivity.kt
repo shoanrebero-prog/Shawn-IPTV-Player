@@ -68,8 +68,6 @@ import com.shawn.iptvplayer.data.local.CatalogSectionStateEntity
 import com.shawn.iptvplayer.data.local.UserMediaStateEntity
 import com.shawn.iptvplayer.data.remote.CatalogKind
 import com.shawn.iptvplayer.data.epg.EpgGuideChannel
-import com.shawn.iptvplayer.data.epg.EpgRefreshScheduler
-import com.shawn.iptvplayer.data.epg.EpgSourceStore
 import com.shawn.iptvplayer.data.repository.CatalogRepository
 import com.shawn.iptvplayer.data.repository.CatalogSort
 import com.shawn.iptvplayer.ui.components.ChannelArtwork
@@ -1945,3 +1943,105 @@ private fun FormField(
     }
 }
 
+
+
+// Encrypted XMLTV source storage and periodic refresh scheduling are kept in
+// the app's primary source file to ensure these declarations are compiled
+// with the Compose application entry point.
+private object EpgSourceStore {
+    private const val PREFS = "shawn_epg_secure_sources"
+    private const val KEY_ALIAS = "shawn_iptv_epg_aes_v1"
+
+    private fun getOrCreateKey(): javax.crypto.SecretKey {
+        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(KEY_ALIAS, null) as? javax.crypto.SecretKey)?.let { return it }
+        val generator = javax.crypto.KeyGenerator.getInstance(android.security.keystore.KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            android.security.keystore.KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
+    fun save(context: android.content.Context, profileId: String, sourceUrl: String) {
+        if (profileId.isBlank() || sourceUrl.isBlank()) return
+        val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val encrypted = cipher.doFinal(sourceUrl.toByteArray(Charsets.UTF_8))
+        val stored = android.util.Base64.encodeToString(cipher.iv, android.util.Base64.NO_WRAP) + "." +
+            android.util.Base64.encodeToString(encrypted, android.util.Base64.NO_WRAP)
+        context.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().putString(profileId, stored).apply()
+    }
+
+    fun load(context: android.content.Context, profileId: String): String {
+        if (profileId.isBlank()) return ""
+        val appContext = context.applicationContext
+        val securePreferences = appContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+        val stored = securePreferences.getString(profileId, null)
+        if (stored == null) {
+            val legacy = appContext.getSharedPreferences("shawn_epg_preferences", android.content.Context.MODE_PRIVATE)
+            val legacyUrl = (legacy.getString("xmltv_url_$profileId", null) ?: legacy.getString("xmltv_url", null)).orEmpty()
+            if (legacyUrl.isBlank()) return ""
+            save(appContext, profileId, legacyUrl)
+            legacy.edit().remove("xmltv_url_$profileId").remove("xmltv_url").apply()
+            return legacyUrl
+        }
+        return try {
+            val parts = stored.split(".", limit = 2)
+            require(parts.size == 2)
+            val cipher = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                javax.crypto.Cipher.DECRYPT_MODE,
+                getOrCreateKey(),
+                javax.crypto.spec.GCMParameterSpec(128, android.util.Base64.decode(parts[0], android.util.Base64.NO_WRAP))
+            )
+            String(cipher.doFinal(android.util.Base64.decode(parts[1], android.util.Base64.NO_WRAP)), Charsets.UTF_8)
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
+    fun clear(context: android.content.Context, profileId: String) {
+        if (profileId.isBlank()) return
+        context.applicationContext.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE)
+            .edit().remove(profileId).apply()
+    }
+}
+
+private object EpgRefreshScheduler {
+    private fun workName(profileId: String) = "epg-refresh-$profileId"
+
+    fun schedule(context: android.content.Context, profileId: String) {
+        if (profileId.isBlank()) return
+        val request = androidx.work.PeriodicWorkRequestBuilder<com.shawn.iptvplayer.data.epg.EpgRefreshWorker>(12, java.util.concurrent.TimeUnit.HOURS)
+            .setConstraints(
+                androidx.work.Constraints.Builder()
+                    .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                    .build()
+            )
+            .setInputData(
+                androidx.work.Data.Builder()
+                    .putString(com.shawn.iptvplayer.data.epg.EpgRefreshWorker.KEY_PROFILE_ID, profileId)
+                    .build()
+            )
+            .build()
+        androidx.work.WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            workName(profileId),
+            androidx.work.ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+    }
+
+    fun cancel(context: android.content.Context, profileId: String) {
+        if (profileId.isNotBlank()) {
+            androidx.work.WorkManager.getInstance(context.applicationContext).cancelUniqueWork(workName(profileId))
+        }
+    }
+}
