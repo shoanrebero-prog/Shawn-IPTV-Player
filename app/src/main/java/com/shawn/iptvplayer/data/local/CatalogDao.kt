@@ -361,4 +361,13 @@ interface CatalogDao {
     """)
     suspend fun getActiveLiveItems(profileId: String): List<CatalogItemEntity>
 
+
+    @Query("""
+        SELECT * FROM epg_programs
+        WHERE profileId = :profileId AND matchedItemId != ''
+          AND endTimeUtc > :nowUtc AND startTimeUtc < :untilUtc
+        ORDER BY matchedItemId, startTimeUtc
+    """)
+    suspend fun getEpgWindow(profileId: String, nowUtc: Long, untilUtc: Long): List<EpgProgramEntity>
+
 }
