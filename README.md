@@ -26,7 +26,7 @@ Native Android IPTV player built with Kotlin and Jetpack Compose, using the Xtre
 - Independent Live TV, Movies and Series refresh.
 
 ## Build
-GitHub Actions builds a debug APK on pushes to `main`, `phase-b/**`, and `phase-c/**`. Open **Actions**, select the latest successful **Build SHAWN IPTV PLAYER APK** run, and download the APK artifact.
+GitHub Actions builds a debug APK on pushes to `main`, `phase-b/**`, `phase-c/**`, and `phase-d/**`. Open **Actions**, select the latest successful **Build SHAWN IPTV PLAYER APK** run, and download the APK artifact.
 
 ## Platform notes
 - Android phones, tablets and Android TV devices are supported by the Android app layout. Hardware/codec support still depends on the device and provider stream.
@@ -50,6 +50,9 @@ For a normal recent Android phone, install the ARM64 variant. Use the universal 
 - Adds profile-scoped user media state independent of provider catalogue snapshots.
 - Preserves favourites and playback progress when the Xtream catalogue is refreshed.
 - Stores last-watched time, resume position, duration and play count.
-- Adds repository flows for Favourites and Continue Watching.
 - Migrates existing favourite and watch-progress flags from database version 1 without destructive migration.
-- UI wiring and real-device resume testing remain the next validation steps.
+- Adds Favourites and Continue Watching screens backed by the active catalogue snapshot.
+- Adds star controls to Live TV rows and Movie/Series poster cards.
+- Persists Movie playback progress and resumes from the saved position.
+- Displays the item count for the selected category rather than the entire section.
+- Device testing and CI verification remain outstanding; Series episode resume and playback history management are not yet complete.
