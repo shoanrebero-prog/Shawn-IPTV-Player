@@ -142,6 +142,8 @@ fun ShawnApp() {
     var episodes by remember { mutableStateOf<List<XtreamEntry>>(emptyList()) }
     var playing by remember { mutableStateOf<XtreamEntry?>(null) }
     var playUrl by remember { mutableStateOf<String?>(null) }
+    var lastPersistedProgressMs by remember(playing?.id) { mutableLongStateOf(-5000L) }
+    var playbackCounted by remember(playing?.id) { mutableStateOf(false) }
     var playerFullscreen by remember { mutableStateOf(false) }
     var lastOnline by remember { mutableStateOf(true) }
 
@@ -312,7 +314,29 @@ fun ShawnApp() {
                     playing != null && playUrl != null -> PlayerScreen(
                         entry = playing!!,
                         url = playUrl!!,
-                        onFullscreenChange = { playerFullscreen = it }
+                        onFullscreenChange = { playerFullscreen = it },
+                        onPlaybackProgress = { position, duration, isPlaying ->
+                            val entry = playing
+                            val key = profileId
+                            if (entry != null && key != null && entry.kind == MediaKind.MOVIE &&
+                                (position - lastPersistedProgressMs >= 5000L ||
+                                    (!isPlaying && position != lastPersistedProgressMs))
+                            ) {
+                                lastPersistedProgressMs = position
+                                val countThisPlayback = !playbackCounted
+                                playbackCounted = true
+                                scope.launch {
+                                    repository.recordPlaybackProgress(
+                                        profileId = key,
+                                        kind = CatalogKind.MOVIE.apiName,
+                                        itemId = entry.id,
+                                        positionMs = position,
+                                        durationMs = duration,
+                                        newPlayback = countThisPlayback
+                                    )
+                                }
+                            }
+                        }
                     )
 
                     selectedSeries != null -> SeriesEpisodesScreen(
@@ -1136,8 +1160,13 @@ private fun ColumnScope.SeriesEpisodesScreen(
 }
 
 @Composable
-private fun ColumnScope.PlayerScreen(entry: XtreamEntry, url: String, onFullscreenChange: (Boolean) -> Unit) {
-    PremiumPlayerScreen(entry, url, onFullscreenChange)
+private fun ColumnScope.PlayerScreen(
+    entry: XtreamEntry,
+    url: String,
+    onFullscreenChange: (Boolean) -> Unit,
+    onPlaybackProgress: (Long, Long, Boolean) -> Unit
+) {
+    PremiumPlayerScreen(entry, url, onFullscreenChange, onPlaybackProgress)
 }
 
 @Composable
