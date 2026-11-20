@@ -117,7 +117,8 @@ fun ColumnScope.PremiumPlayerScreen(
     entry: XtreamEntry,
     url: String,
     onFullscreenChange: (Boolean) -> Unit = {},
-    onPlaybackProgress: (Long, Long, Boolean) -> Unit = { _, _, _ -> }
+    onPlaybackProgress: (Long, Long, Boolean) -> Unit = { _, _, _ -> },
+    initialPositionMs: Long = 0L
 ) {
     val context = LocalContext.current
     val latestPlaybackProgress by rememberUpdatedState(onPlaybackProgress)
@@ -169,6 +170,13 @@ fun ColumnScope.PremiumPlayerScreen(
     }
 
     BackHandler(enabled = fullscreen) { fullscreen = false }
+
+    LaunchedEffect(controller, initialPositionMs) {
+        if (initialPositionMs > 0L && controller != null) {
+            controller?.seekTo(initialPositionMs)
+            statusMessage = "Resuming from saved position"
+        }
+    }
 
     fun chooseEngine(engine: PlayerEngine) {
         preferredEngine = engine
