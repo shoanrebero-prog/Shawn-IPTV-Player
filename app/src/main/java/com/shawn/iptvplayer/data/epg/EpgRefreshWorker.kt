@@ -11,6 +11,7 @@ import androidx.work.WorkerParameters
 import androidx.work.Data
 import com.shawn.iptvplayer.data.local.CatalogDatabase
 import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 /** Refreshes an independently configured XMLTV guide while network is available. */
@@ -27,6 +28,8 @@ class EpgRefreshWorker(
             val dao = CatalogDatabase.getInstance(applicationContext).catalogDao()
             EpgRepository(dao).importFromUrl(profileId, sourceUrl)
             Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: IOException) {
             Result.retry()
         } catch (_: Exception) {
