@@ -317,4 +317,38 @@ interface CatalogDao {
         LIMIT 1
     """)
     suspend fun findItem(profileId: String, kind: String, itemId: String): CatalogItemEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEpgPrograms(programs: List<EpgProgramEntity>)
+
+    @Query("DELETE FROM epg_programs WHERE profileId = :profileId")
+    suspend fun clearEpgPrograms(profileId: String)
+
+    @Query("""
+        SELECT * FROM epg_programs
+        WHERE profileId = :profileId AND matchedItemId = :itemId
+          AND startTimeUtc <= :nowUtc AND endTimeUtc > :nowUtc
+        ORDER BY startTimeUtc DESC LIMIT 1
+    """)
+    suspend fun getCurrentEpgProgram(profileId: String, itemId: String, nowUtc: Long): EpgProgramEntity?
+
+    @Query("""
+        SELECT * FROM epg_programs
+        WHERE profileId = :profileId AND matchedItemId = :itemId
+          AND startTimeUtc >= :nowUtc
+        ORDER BY startTimeUtc ASC LIMIT 1
+    """)
+    suspend fun getNextEpgProgram(profileId: String, itemId: String, nowUtc: Long): EpgProgramEntity?
+
+    @Query("""
+        SELECT * FROM epg_programs
+        WHERE profileId = :profileId AND matchedItemId = :itemId
+          AND endTimeUtc > :fromUtc
+        ORDER BY startTimeUtc ASC LIMIT :limit
+    """)
+    fun observeEpgSchedule(profileId: String, itemId: String, fromUtc: Long, limit: Int = 24): Flow<List<EpgProgramEntity>>
+
+    @Query("SELECT COUNT(*) FROM epg_programs WHERE profileId = :profileId")
+    suspend fun countEpgPrograms(profileId: String): Int
+
 }
