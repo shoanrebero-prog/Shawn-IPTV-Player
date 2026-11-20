@@ -1948,7 +1948,7 @@ private fun FormField(
 // Encrypted XMLTV source storage and periodic refresh scheduling are kept in
 // the app's primary source file to ensure these declarations are compiled
 // with the Compose application entry point.
-private object EpgSourceStore {
+internal object EpgSourceStore {
     private const val PREFS = "shawn_epg_secure_sources"
     private const val KEY_ALIAS = "shawn_iptv_epg_aes_v1"
 
