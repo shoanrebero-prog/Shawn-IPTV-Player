@@ -1202,7 +1202,7 @@ private fun ColumnScope.PersonalLibraryScreen(
                 }
             }
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 contentPadding = PaddingValues(bottom = 14.dp)
             ) {
