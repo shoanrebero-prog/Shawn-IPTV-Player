@@ -31,7 +31,7 @@ private val HomeBlue = Color(0xFF4D8DFF)
 private val HomePurple = Color(0xFF9A68FF)
 
 @Composable
-fun PremiumHomeScreen(
+fun androidx.compose.foundation.layout.ColumnScope.PremiumHomeScreen(
     playlistName: String,
     sectionStates: List<CatalogSectionStateEntity>,
     status: String,
