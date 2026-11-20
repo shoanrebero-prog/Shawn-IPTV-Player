@@ -13,8 +13,8 @@ android {
         applicationId = "com.shawn.iptvplayer"
         minSdk = 23
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.4.0"
+        versionCode = 8
+        versionName = "1.5.0"
     }
 
     // Per-ABI APKs keep the install download smaller. The universal APK is
@@ -30,6 +30,7 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }
@@ -77,11 +78,14 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.paging:paging-runtime:3.5.3")
     implementation("androidx.paging:paging-compose:3.5.3")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
 
     // Lazy-loading artwork with Coil's memory and disk cache support.
     implementation("io.coil-kt.coil3:coil-compose:3.1.0")
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.1.0")
     implementation("androidx.core:core-splashscreen:1.0.1")
+
+    testImplementation("junit:junit:4.13.2")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

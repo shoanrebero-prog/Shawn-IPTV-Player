@@ -26,7 +26,7 @@ Native Android IPTV player built with Kotlin and Jetpack Compose, using the Xtre
 - Independent Live TV, Movies and Series refresh.
 
 ## Build
-GitHub Actions builds a debug APK on pushes to `main`, `phase-b/**`, and `phase-c/**`. Open **Actions**, select the latest successful **Build SHAWN IPTV PLAYER APK** run, and download the APK artifact.
+GitHub Actions builds a debug APK on pushes to `main`, `phase-b/**`, `phase-c/**`, and `phase-d/**`. Open **Actions**, select the latest successful **Build SHAWN IPTV PLAYER APK** run, and download the APK artifact.
 
 ## Platform notes
 - Android phones, tablets and Android TV devices are supported by the Android app layout. Hardware/codec support still depends on the device and provider stream.
@@ -44,3 +44,18 @@ The debug workflow emits ABI-specific APKs and a universal APK:
 - `app-universal-debug.apk` — contains all four ABIs and is significantly larger.
 
 For a normal recent Android phone, install the ARM64 variant. Use the universal APK only when device ABI is unknown.
+
+
+## Phase D — Personal library foundation (version 1.5.0, in development)
+- Adds profile-scoped user media state independent of provider catalogue snapshots.
+- Preserves favourites and playback progress when the Xtream catalogue is refreshed.
+- Stores last-watched time, resume position, duration and play count.
+- Migrates existing favourite and watch-progress flags from database version 1 without destructive migration.
+- Database version 3 stores episode titles, artwork, season and stream extension with playback history.
+- Saves and resumes Series episode progress independently of the active catalogue snapshot.
+- Adds individual episode history removal and a clear-all playback history action.
+- Adds Favourites and Continue Watching screens backed by the active catalogue snapshot.
+- Adds star controls to Live TV rows and Movie/Series poster cards.
+- Persists Movie and Series episode playback progress and resumes from the saved position.
+- Displays the item count for the selected category rather than the entire section.
+- CI build and unit-test verification must pass on the latest commit. Physical-device testing remains outstanding for VLC/Media3 playback, resume, orientation, search and database migration.
