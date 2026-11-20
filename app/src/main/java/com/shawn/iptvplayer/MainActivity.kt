@@ -1183,12 +1183,8 @@ private fun EpgGuideScreen(
     onWatch: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val preferences = remember {
-        context.getSharedPreferences("shawn_epg_preferences", android.content.Context.MODE_PRIVATE)
-    }
-    val sourcePreferenceKey = remember(profileId) { profileId?.let { "xmltv_url_$it" } ?: "xmltv_url" }
     var sourceUrl by remember(profileId) {
-        mutableStateOf((preferences.getString(sourcePreferenceKey, null) ?: preferences.getString("xmltv_url", "")).orEmpty())
+        mutableStateOf(profileId?.let { EpgSourceStore.load(context, it) }.orEmpty())
     }
     var importing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
@@ -1215,12 +1211,8 @@ private fun EpgGuideScreen(
     LaunchedEffect(profileId) {
         val key = profileId ?: return@LaunchedEffect
         reloadGuide(key)
-        val savedSource = (preferences.getString("xmltv_url_$key", null)
-            ?: preferences.getString("xmltv_url", "")).orEmpty()
-        if (savedSource.isNotBlank()) {
-            preferences.edit().putString("xmltv_url_$key", savedSource).apply()
-            EpgRefreshScheduler.schedule(context, key, savedSource)
-        }
+        val savedSource = EpgSourceStore.load(context, key)
+        if (savedSource.isNotBlank()) EpgRefreshScheduler.schedule(context, key)
         while (true) {
             delay(60_000L)
             reloadGuide(key)
@@ -1245,8 +1237,8 @@ private fun EpgGuideScreen(
             message = "Downloading and matching XMLTV programmes…"
             try {
                 val result = repository.importEpgFromUrl(key, sourceUrl)
-                preferences.edit().putString("xmltv_url_$key", sourceUrl.trim()).apply()
-                EpgRefreshScheduler.schedule(context, key, sourceUrl.trim())
+                EpgSourceStore.save(context, key, sourceUrl.trim())
+                EpgRefreshScheduler.schedule(context, key)
                 message = "Imported ${result.importedPrograms} programmes. Matched ${result.matchedChannels} channels; ${result.unmatchedChannels} need manual matching."
                 reloadGuide(key)
             } catch (error: Exception) {
@@ -1315,7 +1307,7 @@ private fun EpgGuideScreen(
                             if (key != null) scope.launch {
                                 repository.clearEpgData(key)
                                 EpgRefreshScheduler.cancel(context, key)
-                                preferences.edit().remove("xmltv_url_$key").apply()
+                                EpgSourceStore.clear(context, key)
                                 sourceUrl = ""
                                 selectedChannelId = ""
                                 schedule = emptyList()
