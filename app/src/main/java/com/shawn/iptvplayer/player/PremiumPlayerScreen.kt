@@ -45,12 +45,12 @@ import androidx.compose.material.icons.outlined.Replay10
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.VideoSettings
+import androidx.compose.material.icons.outlined.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -124,9 +124,12 @@ fun ColumnScope.PremiumPlayerScreen(
 ) {
     val context = LocalContext.current
     val latestPlaybackProgress by rememberUpdatedState(onPlaybackProgress)
-    val preferences = remember { PlayerEnginePreferences(context) }
-    var preferredEngine by remember { mutableStateOf(preferences.preferredEngine()) }
-    var activeEngine by remember(url, preferredEngine) { mutableStateOf(preferredEngine) }
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    var volumeLevel by remember(context) {
+        mutableStateOf(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat())
+    }
+    val maxVolume = remember(context) { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+    var activeEngine by remember(url) { mutableStateOf(PlayerEngine.VLC) }
     var controller by remember(url) { mutableStateOf<ShawnPlayerController?>(null) }
     var isPlaying by remember(url) { mutableStateOf(false) }
     var positionMs by remember(url) { mutableStateOf(0L) }
@@ -146,7 +149,6 @@ fun ColumnScope.PremiumPlayerScreen(
 
     DisposableEffect(fullscreen) {
         val activity = context.findActivity()
-        val oldOrientation = activity?.requestedOrientation
         val decor = activity?.window?.decorView
         val oldUiFlags = decor?.systemUiVisibility
         if (fullscreen) {
@@ -159,13 +161,13 @@ fun ColumnScope.PremiumPlayerScreen(
                 or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
         } else {
             decor?.systemUiVisibility = oldUiFlags ?: View.SYSTEM_UI_FLAG_VISIBLE
-            if (oldOrientation != null) activity?.requestedOrientation = oldOrientation
+            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         onFullscreenChange(fullscreen)
         onDispose {
             if (fullscreen) {
                 decor?.systemUiVisibility = oldUiFlags ?: View.SYSTEM_UI_FLAG_VISIBLE
-                if (oldOrientation != null) activity?.requestedOrientation = oldOrientation
+                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
             }
             onFullscreenChange(false)
         }
@@ -180,15 +182,6 @@ fun ColumnScope.PremiumPlayerScreen(
             resumeApplied = true
             statusMessage = "Resuming from saved position"
         }
-    }
-
-    fun chooseEngine(engine: PlayerEngine) {
-        preferredEngine = engine
-        preferences.setPreferredEngine(engine)
-        activeEngine = engine
-        controller = null
-        playerError = ""
-        statusMessage = if (engine == PlayerEngine.VLC) "Starting VLC engine…" else "Starting Media3 engine…"
     }
 
     Column(
@@ -222,16 +215,11 @@ fun ColumnScope.PremiumPlayerScreen(
                         letterSpacing = 1.4.sp
                     )
                 }
-                FilterChip(
-                    selected = activeEngine == PlayerEngine.VLC,
-                    onClick = { chooseEngine(PlayerEngine.VLC) },
-                    label = { Text("VLC", fontWeight = FontWeight.Bold) }
-                )
-                Spacer(Modifier.width(6.dp))
-                FilterChip(
-                    selected = activeEngine == PlayerEngine.MEDIA3,
-                    onClick = { chooseEngine(PlayerEngine.MEDIA3) },
-                    label = { Text("Media3", fontWeight = FontWeight.Bold) }
+                Text(
+                    "AUTO • VLC preferred",
+                    color = PlayerBlue,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
     
@@ -257,9 +245,9 @@ fun ColumnScope.PremiumPlayerScreen(
                         },
                         onDoubleTap = { offset ->
                             val target = if (offset.x < size.width / 2f) {
-                                positionMs - 10_000L
+                                positionMs - 30_000L
                             } else {
-                                positionMs + 10_000L
+                                positionMs + 30_000L
                             }
                             controller?.seekTo(target.coerceAtLeast(0L).coerceAtMost(if (durationMs > 0) durationMs else Long.MAX_VALUE))
                         },
@@ -353,6 +341,60 @@ fun ColumnScope.PremiumPlayerScreen(
                             statusMessage = "Both playback attempts failed."
                         }
                     )
+                }
+            }
+
+            if (fullscreen && playerError.isBlank()) {
+                Column(
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .background(Color(0xCC07131F))
+                        .padding(horizontal = 18.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Slider(
+                        value = if (durationMs > 0L) positionMs.coerceIn(0L, durationMs).toFloat() else 0f,
+                        onValueChange = { controller?.seekTo(it.toLong()) },
+                        valueRange = 0f..(durationMs.coerceAtLeast(1L).toFloat()),
+                        enabled = durationMs > 0L,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(formatPlayerTime(positionMs), color = Color.White, fontSize = 11.sp)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                controller?.seekTo((positionMs - 30_000L).coerceAtLeast(0L))
+                            }) { Text("−30s", color = Color.White) }
+                            IconButton(onClick = { controller?.togglePlayback() }) {
+                                Icon(
+                                    if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
+                                    contentDescription = if (isPlaying) "Pause" else "Play",
+                                    tint = Color.White
+                                )
+                            }
+                            TextButton(onClick = {
+                                controller?.seekTo((positionMs + 30_000L).coerceAtMost(durationMs))
+                            }) { Text("+30s", color = Color.White) }
+                        }
+                        Text(formatPlayerTime(durationMs), color = Color.White, fontSize = 11.sp)
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Outlined.VolumeUp, contentDescription = "Volume", tint = Color.White)
+                        Slider(
+                            value = volumeLevel.coerceIn(0f, maxVolume.toFloat()),
+                            onValueChange = { level ->
+                                volumeLevel = level
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, level.toInt(), 0)
+                            },
+                            valueRange = 0f..maxVolume.toFloat(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text("${(volumeLevel / maxVolume * 100).toInt()}%", color = Color.White, fontSize = 11.sp)
+                    }
                 }
             }
 
@@ -545,8 +587,8 @@ fun ColumnScope.PremiumPlayerScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        if (activeEngine == PlayerEngine.VLC) "VLC • hardware decode with software retry"
-                        else "Media3 • fallback engine",
+                        if (activeEngine == PlayerEngine.VLC) "VLC • preferred engine"
+                        else "Media3 • automatic fallback",
                         color = PlayerMuted,
                         fontSize = 9.sp
                     )
@@ -558,7 +600,7 @@ fun ColumnScope.PremiumPlayerScreen(
         }
 
         Text(
-            "Gestures: double-tap to skip ±10s • swipe horizontally to seek • left vertical swipe for brightness • right vertical swipe for volume • long-press for 2×",
+            "Gestures: double-tap to skip ±30s • drag the timeline to seek • left vertical swipe for brightness • right vertical swipe for volume • long-press for 2×",
             color = PlayerMuted,
             fontSize = 9.sp
         )
