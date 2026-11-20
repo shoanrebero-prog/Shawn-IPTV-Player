@@ -207,7 +207,12 @@ interface CatalogDao {
         watchedAt: Long,
         positionMs: Long,
         durationMs: Long,
-        newPlayback: Boolean
+        newPlayback: Boolean,
+        mediaName: String,
+        iconUrl: String,
+        categoryName: String,
+        extension: String,
+        season: String
     )
 
     @Transaction
