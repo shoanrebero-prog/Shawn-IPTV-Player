@@ -5,6 +5,10 @@ on:
     branches: [ "main", "phase-b/**", "phase-c/**", "phase-d/**" ]
   workflow_dispatch:
 
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -36,7 +40,6 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest assembleDebug
 
       - name: Run Android lint
-        continue-on-error: true
         run: gradle --no-daemon lintDebug
 
       - name: Upload APK artifact
