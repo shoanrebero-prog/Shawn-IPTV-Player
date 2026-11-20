@@ -72,7 +72,7 @@ import com.shawn.iptvplayer.data.repository.CatalogRepository
 import com.shawn.iptvplayer.data.repository.CatalogSort
 import com.shawn.iptvplayer.ui.components.ChannelArtwork
 import com.shawn.iptvplayer.ui.components.PosterCard
-import com.shawn.iptvplayer.ui.components.ShawnHeroBanner
+import com.shawn.iptvplayer.ui.components.PremiumHomeScreen
 import com.shawn.iptvplayer.ui.theme.ShawnTheme
 import com.shawn.iptvplayer.player.PremiumPlayerScreen
 import com.shawn.iptvplayer.player.PlayerEngine
@@ -328,7 +328,7 @@ fun ShawnApp() {
                     .then(if (playerFullscreen) Modifier else Modifier.imePadding())
                     .padding(if (playerFullscreen) 0.dp else 10.dp)
             ) {
-                if (!playerFullscreen) AppHeader(
+                if (!playerFullscreen && destination != "HOME") AppHeader(
                     title = "SHAWN IPTV PLAYER",
                     showBack = true,
                     onBack = { navigateBack() }
@@ -580,7 +580,7 @@ fun ShawnApp() {
                         onOpenGuide = { destination = "GUIDE" }
                     )
 
-                    destination == "HOME" -> HomeScreen(
+                    destination == "HOME" -> PremiumHomeScreen(
                         playlistName = saved?.name ?: "My Playlist",
                         sectionStates = sectionStates,
                         status = status,
@@ -591,7 +591,11 @@ fun ShawnApp() {
                             val credentials = saved
                             if (credentials != null && !busy) scope.launch { refreshAll(credentials) }
                         },
-                        onChangePlaylist = { destination = "SETTINGS" }
+                        onOpenSettings = { destination = "SETTINGS" },
+                        onOpenFavorites = { destination = "FAVORITES" },
+                        onOpenGuide = { destination = "GUIDE" },
+                        onOpenSearch = { destination = "SEARCH" },
+                        onOpenContinue = { destination = "CONTINUE" }
                     )
 
                     activeKind != null -> SectionScreen(
