@@ -213,6 +213,19 @@ class CatalogRepository(context: Context) {
 
     suspend fun getEpgProgramCount(profileId: String): Int = dao.countEpgPrograms(profileId)
 
+    suspend fun getEpgChannels(profileId: String): List<com.shawn.iptvplayer.data.local.EpgProgramEntity> =
+        com.shawn.iptvplayer.data.epg.EpgRepository(dao).channels(profileId)
+
+    suspend fun mapEpgChannel(profileId: String, xmltvChannelId: String, liveItemId: String) =
+        com.shawn.iptvplayer.data.epg.EpgRepository(dao).mapChannel(profileId, xmltvChannelId, liveItemId)
+
+    suspend fun getEpgScheduleForDay(profileId: String, liveItemId: String, dayOffset: Int): List<com.shawn.iptvplayer.data.local.EpgProgramEntity> =
+        com.shawn.iptvplayer.data.epg.EpgRepository(dao).scheduleForDay(profileId, liveItemId, dayOffset)
+
+    suspend fun getLiveChannels(profileId: String): List<CatalogItemEntity> =
+        dao.getActiveLiveItems(profileId)
+
+
     private fun toFtsQuery(raw: String): String {
         val tokens = raw.trim()
             .split(Regex("\\s+"))
