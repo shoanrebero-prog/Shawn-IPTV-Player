@@ -98,13 +98,12 @@ interface CatalogDao {
 
     @Query("""
         SELECT i.* FROM catalog_items AS i
-        INNER JOIN catalog_items_fts AS f ON i.rowid = f.rowid
         INNER JOIN catalog_section_state AS s
             ON i.profileId = s.profileId
             AND i.kind = s.kind
             AND i.snapshotId = s.snapshotId
-        WHERE catalog_items_fts MATCH :matchQuery
-            AND i.profileId = :profileId
+        WHERE i.profileId = :profileId
+            AND LOWER(i.name) LIKE '%' || LOWER(:searchText) || '%'
             AND (:kind IS NULL OR i.kind = :kind)
             AND (:categoryId IS NULL OR i.categoryId = :categoryId)
         ORDER BY
@@ -121,7 +120,7 @@ interface CatalogDao {
     """)
     fun search(
         profileId: String,
-        matchQuery: String,
+        searchText: String,
         kind: String?,
         categoryId: String?,
         sortOrder: String
