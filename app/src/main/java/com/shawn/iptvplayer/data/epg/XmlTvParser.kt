@@ -13,6 +13,9 @@ object XmlTvParser {
     fun parse(input: InputStream, profileId: String): List<EpgProgramEntity> {
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        // XMLTV does not require DTDs; disable them to prevent external-entity
+        // expansion and avoid exposing local resources while importing a guide.
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_DOCDECL, false)
         parser.setInput(input, null)
 
         val channels = mutableMapOf<String, String>()
