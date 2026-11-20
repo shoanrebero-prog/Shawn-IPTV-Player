@@ -168,6 +168,18 @@ class CatalogRepository(context: Context) {
     fun observeContinueWatching(profileId: String): Flow<List<UserMediaStateEntity>> =
         dao.observeContinueWatching(profileId)
 
+    fun observeFavoriteItems(profileId: String): Flow<List<CatalogItemEntity>> =
+        dao.observeFavoriteCatalogItems(profileId)
+
+    fun observeContinueWatchingItems(profileId: String): Flow<List<CatalogItemEntity>> =
+        dao.observeContinueWatchingItems(profileId)
+
+    suspend fun getUserMediaState(profileId: String, kind: String, itemId: String): UserMediaStateEntity? =
+        dao.getUserMediaState(profileId, kind, itemId)
+
+    suspend fun findCatalogItem(profileId: String, kind: String, itemId: String): CatalogItemEntity? =
+        dao.findItem(profileId, kind, itemId)
+
     suspend fun clearPlaybackProgress(profileId: String, kind: String, itemId: String) =
         dao.clearPlaybackProgress(profileId, kind, itemId)
 
