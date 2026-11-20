@@ -204,6 +204,15 @@ class CatalogRepository(context: Context) {
     suspend fun clearPlaybackProgress(profileId: String, kind: String, itemId: String) =
         dao.clearPlaybackProgress(profileId, kind, itemId)
 
+
+    suspend fun importEpgFromUrl(profileId: String, url: String): com.shawn.iptvplayer.data.epg.EpgImportResult =
+        com.shawn.iptvplayer.data.epg.EpgRepository(dao).importFromUrl(profileId, url)
+
+    suspend fun getEpgGuide(profileId: String): List<com.shawn.iptvplayer.data.epg.EpgGuideChannel> =
+        com.shawn.iptvplayer.data.epg.EpgRepository(dao).guide(profileId)
+
+    suspend fun getEpgProgramCount(profileId: String): Int = dao.countEpgPrograms(profileId)
+
     private fun toFtsQuery(raw: String): String {
         val tokens = raw.trim()
             .split(Regex("\\s+"))
