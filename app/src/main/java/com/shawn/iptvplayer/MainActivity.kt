@@ -851,7 +851,7 @@ private fun ColumnScope.HomeScreen(
             OutlinedButton(onClick = onChangePlaylist, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(13.dp)) {
                 Icon(Icons.Outlined.Settings, contentDescription = null, tint = Muted)
                 Spacer(Modifier.width(8.dp))
-                Text("CHANGE PLAYLIST", color = TextPrimary)
+                Text("OPEN SETTINGS", color = TextPrimary)
             }
         }
         item { Text(status, color = Muted, fontSize = 11.sp) }
@@ -1731,21 +1731,23 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
                 )
             )
         }
-        Box {
-            NavigationBarItem(
-                selected = selected in moreDestinations,
-                onClick = { moreExpanded = true },
-                icon = { Icon(Icons.Outlined.Folder, contentDescription = "More") },
-                label = { Text("More", fontSize = 10.sp, maxLines = 1) },
-                alwaysShowLabel = true,
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = Blue,
-                    selectedTextColor = TextPrimary,
-                    unselectedIconColor = Muted,
-                    unselectedTextColor = Muted,
-                    indicatorColor = PanelRaised
+        Box(Modifier.weight(1f)) {
+            Row(Modifier.fillMaxWidth()) {
+                NavigationBarItem(
+                    selected = selected in moreDestinations,
+                    onClick = { moreExpanded = true },
+                    icon = { Icon(Icons.Outlined.Folder, contentDescription = "More") },
+                    label = { Text("More", fontSize = 10.sp, maxLines = 1) },
+                    alwaysShowLabel = true,
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedIconColor = Blue,
+                        selectedTextColor = TextPrimary,
+                        unselectedIconColor = Muted,
+                        unselectedTextColor = Muted,
+                        indicatorColor = PanelRaised
+                    )
                 )
-            )
+            }
             DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
                 listOf(
                     Triple("SEARCH", "Search", Icons.Outlined.Search),
