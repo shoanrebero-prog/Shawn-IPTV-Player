@@ -176,6 +176,11 @@ fun ShawnApp() {
         else repository.observeCategories(profileId, activeKind)
     }
     val categories by categoriesFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val categoryCountFlow = remember(profileId, activeKind, selectedCategory) {
+        if (profileId == null || activeKind == null || selectedCategory == null) flowOf(0)
+        else repository.observeCategoryItemCount(profileId, activeKind, selectedCategory)
+    }
+    val selectedCategoryItemCount by categoryCountFlow.collectAsStateWithLifecycle(initialValue = 0)
 
     LaunchedEffect(channelSearchText) {
         delay(300)
@@ -396,6 +401,7 @@ fun ShawnApp() {
                         },
                         busy = busy,
                         sectionState = sectionStates.firstOrNull { it.kind == activeKind.apiName },
+                        categoryItemCount = selectedCategoryItemCount,
                         onRefresh = {
                             val credentials = saved
                             if (credentials != null && !busy) {
@@ -695,6 +701,7 @@ private fun ColumnScope.SectionScreen(
     onFavorite: (CatalogItemEntity, Boolean) -> Unit,
     busy: Boolean,
     sectionState: CatalogSectionStateEntity?,
+    categoryItemCount: Int,
     onRefresh: () -> Unit,
     onItem: (CatalogItemEntity) -> Unit
 ) {
@@ -777,7 +784,7 @@ private fun ColumnScope.SectionScreen(
             )
         )
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("${sectionState?.itemCount ?: 0} items in this section", color = Muted, fontSize = 10.sp)
+            Text("$categoryItemCount items in this category", color = Muted, fontSize = 10.sp)
             Spacer(Modifier.weight(1f))
             Box {
                 TextButton(onClick = { onShowSortMenu(true) }) {
