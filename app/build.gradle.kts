@@ -77,6 +77,7 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.paging:paging-runtime:3.5.3")
     implementation("androidx.paging:paging-compose:3.5.3")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
 
     // Lazy-loading artwork with Coil's memory and disk cache support.
     implementation("io.coil-kt.coil3:coil-compose:3.1.0")
