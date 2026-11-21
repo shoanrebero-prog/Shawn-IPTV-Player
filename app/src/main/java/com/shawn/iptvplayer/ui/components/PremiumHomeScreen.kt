@@ -32,6 +32,7 @@ fun androidx.compose.foundation.layout.ColumnScope.PremiumHomeScreen(
     playlistName: String,
     sectionStates: List<CatalogSectionStateEntity>,
     continueItems: List<CatalogItemEntity>,
+    recentItems: List<CatalogItemEntity>,
     favoriteCount: Int,
     status: String,
     online: Boolean,
@@ -42,7 +43,8 @@ fun androidx.compose.foundation.layout.ColumnScope.PremiumHomeScreen(
     onOpenFavorites: () -> Unit,
     onOpenGuide: () -> Unit,
     onOpenSearch: () -> Unit,
-    onOpenContinue: () -> Unit
+    onOpenContinue: () -> Unit,
+    onOpenRecent: (CatalogItemEntity) -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth().weight(1f),
@@ -118,6 +120,28 @@ fun androidx.compose.foundation.layout.ColumnScope.PremiumHomeScreen(
                 }
             }
         }
+        if (recentItems.isNotEmpty()) {
+            item { SectionHeading("Recently Added", "Browse", { onOpenSection("MOVIES") }) }
+            item {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    recentItems.take(12).forEach { media ->
+                        Column(Modifier.width(104.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                            PosterCard(
+                                title = media.name,
+                                imageUrl = media.iconUrl,
+                                kindLabel = media.kind,
+                                year = media.year,
+                                rating = media.rating,
+                                isHd = media.isHd,
+                                onClick = { onOpenRecent(media) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 HomeActionTile("TV GUIDE", "Now • Next • Schedule", Icons.Outlined.CalendarMonth,
