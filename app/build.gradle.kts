@@ -13,8 +13,8 @@ android {
         applicationId = "com.shawn.iptvplayer"
         minSdk = 23
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.5.0"
+        versionCode = 9
+        versionName = "2.0.0"
     }
 
     // Per-ABI APKs keep the install download smaller. The universal APK is
