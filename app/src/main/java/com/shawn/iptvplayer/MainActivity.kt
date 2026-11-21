@@ -73,6 +73,7 @@ import com.shawn.iptvplayer.data.repository.CatalogSort
 import com.shawn.iptvplayer.ui.components.ChannelArtwork
 import com.shawn.iptvplayer.ui.components.PosterCard
 import com.shawn.iptvplayer.ui.components.PremiumHomeScreen
+import com.shawn.iptvplayer.ui.components.ShawnHeroBanner
 import com.shawn.iptvplayer.ui.theme.ShawnTheme
 import com.shawn.iptvplayer.player.PremiumPlayerScreen
 import com.shawn.iptvplayer.player.PlayerEngine
