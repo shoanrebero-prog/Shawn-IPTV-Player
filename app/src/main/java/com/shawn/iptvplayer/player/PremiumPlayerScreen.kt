@@ -156,7 +156,7 @@ fun ColumnScope.PremiumPlayerScreen(
     var gestureFeedback by remember(url) { mutableStateOf("") }
     var gestureFeedbackValue by remember(url) { mutableStateOf("") }
     var gestureFeedbackKey by remember(url) { mutableIntStateOf(0) }
-    var screenBrightness by remember(context) { mutableStateOf((context.findActivity()?.window?.attributes?.screenBrightness ?: 0.5f).let { if (it < 0f) 0.5f else it })
+    var screenBrightness by remember(context) { mutableStateOf((context.findActivity()?.window?.attributes?.screenBrightness ?: 0.5f).let { if (it < 0f) 0.5f else it }) }
 
     fun revealFullscreenControls() {
         fullscreenControlsVisible = true
