@@ -1,13 +1,11 @@
 package com.shawn.iptvplayer.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -17,25 +15,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.shawn.iptvplayer.data.local.CatalogItemEntity
 import com.shawn.iptvplayer.data.local.CatalogSectionStateEntity
 
-private val HomeBg = Color(0xFF080D1B)
-private val HomePanel = Color(0xFF121B32)
+private val HomePanel = Color(0xFF111B2D)
 private val HomeMuted = Color(0xFF9CA9C4)
 private val HomeBlue = Color(0xFF4D8DFF)
-private val HomePurple = Color(0xFF9A68FF)
 
 @Composable
 fun androidx.compose.foundation.layout.ColumnScope.PremiumHomeScreen(
     playlistName: String,
     sectionStates: List<CatalogSectionStateEntity>,
+    continueItems: List<CatalogItemEntity>,
+    favoriteCount: Int,
     status: String,
     online: Boolean,
     busy: Boolean,
@@ -49,175 +46,116 @@ fun androidx.compose.foundation.layout.ColumnScope.PremiumHomeScreen(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxWidth().weight(1f),
-        verticalArrangement = Arrangement.spacedBy(17.dp),
-        contentPadding = PaddingValues(start = 2.dp, end = 2.dp, top = 5.dp, bottom = 16.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp)
     ) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(36.dp).clip(RoundedCornerShape(12.dp))
-                                .background(Brush.linearGradient(listOf(HomeBlue, HomePurple))),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Outlined.PlayCircle, contentDescription = null, tint = Color.White, modifier = Modifier.size(23.dp))
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Column {
-                            Text("SHAWN", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Black, letterSpacing = 1.8.sp)
-                            Text("IPTV PLAYER PRO", color = HomeMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                        }
-                    }
-                    Spacer(Modifier.height(13.dp))
-                    Text("Welcome back", color = HomeMuted, fontSize = 12.sp)
-                    Text("Your entertainment,\none destination.", color = Color.White, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("WORLD SMART", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    Text("IPTV PRO", color = HomeBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.4.sp)
                 }
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HomeIconButton(Icons.Outlined.Search, "Search", onOpenSearch)
-                        HomeIconButton(Icons.Outlined.NotificationsNone, "Notifications") {}
-                    }
-                    Surface(shape = CircleShape, color = if (online) Color(0xFF123D37) else Color(0xFF493522)) {
-                        Row(Modifier.padding(horizontal = 10.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(6.dp).clip(CircleShape).background(if (online) Color(0xFF52D6A0) else Color(0xFFFFB36B)))
-                            Spacer(Modifier.width(6.dp))
-                            Text(if (online) "CONNECTED" else "OFFLINE", color = if (online) Color(0xFF70E0B1) else Color(0xFFFFC078), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
+                IconButton(onClick = onOpenSearch) {
+                    Icon(Icons.Outlined.Search, contentDescription = "Search library", tint = Color.White)
+                }
+                IconButton(onClick = onOpenSettings) {
+                    Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = Color.White)
                 }
             }
-        }
-        item {
-            Box(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF263F91), Color(0xFF522F91), Color(0xFF17254A))))
-                    .padding(19.dp)
-            ) {
-                Column(Modifier.fillMaxWidth(0.78f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("YOUR PREMIUM ENTERTAINMENT HUB", color = Color(0xFFD9D6FF), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-                    Text("Stream without\nlimits.", color = Color.White, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(playlistName, color = Color(0xFFD8E1FF), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Button(
-                        onClick = { onOpenSection("LIVE TV") },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF263F91)),
-                        contentPadding = PaddingValues(horizontal = 15.dp, vertical = 8.dp)
-                    ) {
-                        Icon(Icons.Outlined.PlayArrow, contentDescription = null)
-                        Spacer(Modifier.width(5.dp))
-                        Text("EXPLORE LIVE TV", fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
-                    }
-                }
-                Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Color(0x66FFFFFF), modifier = Modifier.align(Alignment.CenterEnd).size(82.dp))
-            }
-        }
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("EXPLORE", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text("Your content library", color = HomeMuted, fontSize = 10.sp)
-                }
-                Text(if (busy) "SYNCING…" else "REFRESH", color = HomeBlue, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 5.dp)) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(if (online) Color(0xFF52D6A0) else Color(0xFFFFB36B)))
+                Spacer(Modifier.width(7.dp))
+                Text(if (online) "Connected" else "Offline • local library", color = HomeMuted, fontSize = 10.sp)
+                Spacer(Modifier.weight(1f))
+                Text(if (busy) "SYNCING…" else "REFRESH", color = HomeBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold,
                     modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(enabled = online && !busy, onClick = onRefreshAll).padding(8.dp))
             }
         }
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PremiumSectionCard("Live TV", "LIVE CHANNELS", Icons.Outlined.LiveTv, sectionStates.firstOrNull { it.kind == "LIVE" }, HomeBlue, Modifier.weight(1f)) { onOpenSection("LIVE TV") }
-                PremiumSectionCard("Movies", "MOVIE LIBRARY", Icons.Outlined.Movie, sectionStates.firstOrNull { it.kind == "MOVIE" }, HomePurple, Modifier.weight(1f)) { onOpenSection("MOVIES") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                HomeShortcut("Live TV", Icons.Outlined.LiveTv, Modifier.weight(1f)) { onOpenSection("LIVE TV") }
+                HomeShortcut("Movies", Icons.Outlined.Movie, Modifier.weight(1f)) { onOpenSection("MOVIES") }
+                HomeShortcut("Series", Icons.Outlined.VideoLibrary, Modifier.weight(1f)) { onOpenSection("TV SERIES") }
+                HomeShortcut("Guide", Icons.Outlined.CalendarMonth, Modifier.weight(1f)) { onOpenGuide() }
             }
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PremiumSectionCard("Series", "TV SHOWS", Icons.Outlined.VideoLibrary, sectionStates.firstOrNull { it.kind == "SERIES" }, Color(0xFF16B8B0), Modifier.weight(1f)) { onOpenSection("TV SERIES") }
-                PremiumSectionCard("Catch Up", "REPLAY TV", Icons.Outlined.History, null, Color(0xFFDE8A55), Modifier.weight(1f), enabled = false) {}
-            }
-        }
-        item {
-            Text("QUICK ACCESS", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        }
-        item {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                QuickAccess("Favourites", Icons.Outlined.FavoriteBorder, HomePurple, onOpenFavorites)
-                QuickAccess("Multi-Screen", Icons.Outlined.GridView, HomeBlue, enabled = false)
-                QuickAccess("EPG Guide", Icons.Outlined.CalendarMonth, Color(0xFF16B8B0), onOpenGuide)
-                QuickAccess("Recordings", Icons.Outlined.FiberManualRecord, Color(0xFFDE8A55), enabled = false)
-                QuickAccess("Settings", Icons.Outlined.Settings, HomeMuted, onOpenSettings)
-            }
-        }
-        item {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(HomePanel)
-                    .clickable(onClick = onOpenContinue).padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF253A69)), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.PlaylistPlay, contentDescription = null, tint = Color(0xFF9DBDFF))
+        if (continueItems.isNotEmpty()) {
+            item { SectionHeading("Continue Watching", "View all", onOpenContinue) }
+            item {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    continueItems.take(10).forEach { media ->
+                        Column(Modifier.width(112.dp).clickable(onClick = onOpenContinue), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PosterCard(
+                                title = media.name, imageUrl = media.iconUrl, kindLabel = media.kind,
+                                year = media.year, rating = media.rating, isHd = media.isHd,
+                                onClick = onOpenContinue
+                            )
+                            if (media.durationMs > 0L) {
+                                val progress = (media.resumePositionMs.toFloat() / media.durationMs.toFloat()).coerceIn(0f, 1f)
+                                LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().height(3.dp), color = HomeBlue, trackColor = HomePanel)
+                            }
+                        }
+                    }
                 }
+            }
+        }
+        item { SectionHeading("Your Library", if (busy) "Syncing…" else "Refresh", onRefreshAll) }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LibraryRow("Live TV", "${countFor(sectionStates, "LIVE")} channels", Icons.Outlined.LiveTv) { onOpenSection("LIVE TV") }
+                LibraryRow("Movies", "${countFor(sectionStates, "MOVIE")} titles", Icons.Outlined.Movie) { onOpenSection("MOVIES") }
+                LibraryRow("TV Series", "${countFor(sectionStates, "SERIES")} series", Icons.Outlined.VideoLibrary) { onOpenSection("TV SERIES") }
+            }
+        }
+        item {
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HomePanel).clickable(onClick = onOpenFavorites).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.FavoriteBorder, contentDescription = null, tint = Color(0xFFB48BFF))
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Text("Continue Watching", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text("Pick up where you left off", color = HomeMuted, fontSize = 10.sp)
+                    Text("Favourites", color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Text("$favoriteCount saved items", color = HomeMuted, fontSize = 10.sp)
                 }
-                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = HomeBlue)
+                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = HomeMuted)
             }
         }
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text(status, color = HomeMuted, fontSize = 10.sp)
-                Text("Playlist: $playlistName", color = HomeMuted, fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
+            Text("Playlist: $playlistName", color = HomeMuted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(status, color = HomeMuted, fontSize = 10.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
+private fun countFor(states: List<CatalogSectionStateEntity>, kind: String): String =
+    states.firstOrNull { it.kind == kind }?.itemCount?.toString() ?: "—"
+
 @Composable
-private fun HomeIconButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Surface(onClick = onClick, shape = CircleShape, color = HomePanel, modifier = Modifier.size(38.dp)) {
-        Box(contentAlignment = Alignment.Center) { Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(19.dp)) }
+private fun HomeShortcut(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(HomePanel).clickable(onClick).padding(vertical = 12.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Icon(icon, contentDescription = label, tint = HomeBlue, modifier = Modifier.size(22.dp))
+        Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
 @Composable
-private fun PremiumSectionCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    state: CatalogSectionStateEntity?,
-    accent: Color,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier.clip(RoundedCornerShape(18.dp))
-            .background(Brush.linearGradient(listOf(Color(0xFF19243E), Color(0xFF111A2D))))
-            .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(18.dp))
-            .clickable(enabled = enabled, onClick = onClick).padding(13.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(37.dp).clip(RoundedCornerShape(11.dp)).background(accent.copy(alpha = 0.17f)), contentAlignment = Alignment.Center) {
-                Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(21.dp))
-            }
-            Spacer(Modifier.weight(1f))
-            if (!enabled) Text("SOON", color = HomeMuted, fontSize = 8.sp, fontWeight = FontWeight.Bold)
-            else Text(state?.itemCount?.toString() ?: "—", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+private fun SectionHeading(title: String, action: String, onAction: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+        Text(action, color = HomeBlue, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onAction).padding(6.dp))
+    }
+}
+
+@Composable
+private fun LibraryRow(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HomePanel).clickable(onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B2C4A)), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = HomeBlue, modifier = Modifier.size(22.dp))
         }
-        Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-        Text(if (!enabled) subtitle else "$subtitle  •  "+(state?.status ?: "NOT LOADED"), color = HomeMuted, fontSize = 8.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun QuickAccess(label: String, icon: ImageVector, accent: Color, onClick: () -> Unit = {}, enabled: Boolean = true) {
-    Column(
-        Modifier.width(84.dp).clip(RoundedCornerShape(15.dp)).background(HomePanel)
-            .clickable(enabled = enabled, onClick = onClick).padding(vertical = 13.dp, horizontal = 7.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Icon(icon, contentDescription = label, tint = if (enabled) accent else HomeMuted, modifier = Modifier.size(23.dp))
-        Text(label, color = if (enabled) Color.White else HomeMuted, fontSize = 9.sp, maxLines = 1)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text(subtitle, color = HomeMuted, fontSize = 10.sp)
+        }
+        Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = HomeMuted)
     }
 }
