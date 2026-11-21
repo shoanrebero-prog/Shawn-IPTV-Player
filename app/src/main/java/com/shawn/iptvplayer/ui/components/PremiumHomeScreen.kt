@@ -71,7 +71,7 @@ fun androidx.compose.foundation.layout.ColumnScope.PremiumHomeScreen(
                     }
                     Spacer(Modifier.height(13.dp))
                     Text("Welcome back", color = HomeMuted, fontSize = 12.sp)
-                    Text("Your entertainment,\\none destination.", color = Color.White, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Your entertainment,\none destination.", color = Color.White, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -96,7 +96,7 @@ fun androidx.compose.foundation.layout.ColumnScope.PremiumHomeScreen(
             ) {
                 Column(Modifier.fillMaxWidth(0.78f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("YOUR PREMIUM ENTERTAINMENT HUB", color = Color(0xFFD9D6FF), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-                    Text("Stream without\\nlimits.", color = Color.White, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Stream without\nlimits.", color = Color.White, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold)
                     Text(playlistName, color = Color(0xFFD8E1FF), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Button(
                         onClick = { onOpenSection("LIVE TV") },
