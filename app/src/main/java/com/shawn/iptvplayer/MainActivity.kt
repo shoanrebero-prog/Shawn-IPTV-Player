@@ -1057,7 +1057,7 @@ private fun ColumnScope.SettingsScreen(
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("ABOUT", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 Text("WORLD SMART IPTV PRO", color = TextPrimary, fontWeight = FontWeight.Bold)
-                Text("Version 2.0.0 • Xtream Codes • Local catalogue • VLC / Media3 playback", color = Muted, fontSize = 10.sp)
+                Text("Version 2.1.0 • Xtream Codes • Local catalogue • VLC / Media3 playback", color = Muted, fontSize = 10.sp)
                 Text("App Developed and Designed by Shoan Rebeiro", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
         }
