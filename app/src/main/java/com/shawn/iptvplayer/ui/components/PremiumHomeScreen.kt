@@ -130,7 +130,7 @@ private fun countFor(states: List<CatalogSectionStateEntity>, kind: String): Str
 
 @Composable
 private fun HomeShortcut(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Column(modifier.clip(RoundedCornerShape(14.dp)).background(HomePanel).clickable(onClick).padding(vertical = 12.dp, horizontal = 4.dp),
+    Column(modifier.clip(RoundedCornerShape(14.dp)).background(HomePanel).clickable { onClick() }.padding(vertical = 12.dp, horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp)) {
         Icon(icon, contentDescription = label, tint = HomeBlue, modifier = Modifier.size(22.dp))
         Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
