@@ -147,7 +147,7 @@ private fun SectionHeading(title: String, action: String, onAction: () -> Unit) 
 
 @Composable
 private fun LibraryRow(title: String, subtitle: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HomePanel).clickable(onClick).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(HomePanel).clickable { onClick() }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(Color(0xFF1B2C4A)), contentAlignment = Alignment.Center) {
             Icon(icon, contentDescription = null, tint = HomeBlue, modifier = Modifier.size(22.dp))
         }
