@@ -54,6 +54,9 @@ class CatalogRepository(context: Context) {
     fun observeSectionStates(profileId: String): Flow<List<CatalogSectionStateEntity>> =
         dao.observeSectionStates(profileId)
 
+    fun observeRecentContent(profileId: String, limit: Int = 12): Flow<List<CatalogItemEntity>> =
+        dao.observeRecentContent(profileId, limit)
+
     fun observeSectionState(profileId: String, kind: CatalogKind): Flow<CatalogSectionStateEntity?> =
         dao.observeSectionState(profileId, kind.apiName)
 
