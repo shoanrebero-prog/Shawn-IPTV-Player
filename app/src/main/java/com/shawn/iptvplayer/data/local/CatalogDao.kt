@@ -27,6 +27,22 @@ interface CatalogDao {
     fun observeSectionStates(profileId: String): Flow<List<CatalogSectionStateEntity>>
 
     @Query("""
+        SELECT i.* FROM catalog_items AS i
+        INNER JOIN catalog_section_state AS s
+            ON i.profileId = s.profileId
+            AND i.kind = s.kind
+            AND i.snapshotId = s.snapshotId
+        WHERE i.profileId = :profileId
+            AND i.kind IN ('MOVIE', 'SERIES')
+        ORDER BY
+            CASE WHEN i.addedTimestamp > 0 THEN i.addedTimestamp
+                 ELSE -i.sourceOrder END DESC,
+            i.sourceOrder DESC
+        LIMIT :limit
+    """)
+    fun observeRecentContent(profileId: String, limit: Int = 12): Flow<List<CatalogItemEntity>>
+
+    @Query("""
         SELECT * FROM catalog_section_state
         WHERE profileId = :profileId AND kind = :kind
         LIMIT 1
