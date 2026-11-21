@@ -330,9 +330,10 @@ fun ShawnApp() {
                     .padding(if (playerFullscreen) 0.dp else 10.dp)
             ) {
                 if (!playerFullscreen && destination != "HOME") AppHeader(
-                    title = "SHAWN IPTV PLAYER",
+                    title = "WORLD SMART IPTV PRO",
                     showBack = true,
-                    onBack = { navigateBack() }
+                    onBack = { navigateBack() },
+                    onSettings = { destination = "SETTINGS" }
                 )
 
                 if (!playerFullscreen) Spacer(Modifier.height(6.dp))
@@ -584,6 +585,8 @@ fun ShawnApp() {
                     destination == "HOME" -> PremiumHomeScreen(
                         playlistName = saved?.name ?: "My Playlist",
                         sectionStates = sectionStates,
+                        continueItems = continueItems,
+                        favoriteCount = favoriteItems.size,
                         status = status,
                         online = online,
                         busy = busy,
@@ -707,7 +710,7 @@ private fun openCatalogItem(
 }
 
 @Composable
-private fun AppHeader(title: String, showBack: Boolean, onBack: () -> Unit) {
+private fun AppHeader(title: String, showBack: Boolean, onBack: () -> Unit, onSettings: () -> Unit = {}) {
     Row(Modifier.fillMaxWidth().height(40.dp), verticalAlignment = Alignment.CenterVertically) {
         if (showBack) {
             IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
@@ -720,7 +723,7 @@ private fun AppHeader(title: String, showBack: Boolean, onBack: () -> Unit) {
             Text("STREAM • DISCOVER • ENJOY", color = Muted, fontSize = 8.sp, letterSpacing = 2.sp)
         }
         Spacer(Modifier.weight(1f))
-        Spacer(Modifier.width(48.dp))
+        IconButton(onClick = onSettings, modifier = Modifier.size(40.dp)) { Icon(Icons.Outlined.Settings, contentDescription = "Settings", tint = TextPrimary) }
     }
 }
 
@@ -746,7 +749,7 @@ private fun ColumnScope.LoginScreen(
             Icon(Icons.Outlined.PlaylistAdd, contentDescription = null, tint = Color(0xFF9BDFFF), modifier = Modifier.size(40.dp))
         }
         Spacer(Modifier.height(18.dp))
-        Text("Welcome to Shawn IPTV", color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+        Text("Welcome to World Smart IPTV PRO", color = TextPrimary, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
         Spacer(Modifier.height(6.dp))
         Text("Connect your Xtream Codes playlist", color = Muted, fontSize = 13.sp)
         Spacer(Modifier.height(22.dp))
@@ -1053,7 +1056,7 @@ private fun ColumnScope.SettingsScreen(
         ) {
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("ABOUT", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-                Text("SHAWN IPTV PLAYER", color = TextPrimary, fontWeight = FontWeight.Bold)
+                Text("WORLD SMART IPTV PRO", color = TextPrimary, fontWeight = FontWeight.Bold)
                 Text("Version 1.5.0 • Xtream Codes • Local catalogue • VLC / Media3 playback", color = Muted, fontSize = 10.sp)
             }
         }
