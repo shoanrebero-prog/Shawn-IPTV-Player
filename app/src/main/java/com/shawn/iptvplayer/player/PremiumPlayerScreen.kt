@@ -36,6 +36,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Audiotrack
+import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Brightness6
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.FullscreenExit
 import androidx.compose.material.icons.outlined.Pause
@@ -151,6 +153,10 @@ fun ColumnScope.PremiumPlayerScreen(
     var fullscreen by remember(url) { mutableStateOf(false) }
     var fullscreenControlsVisible by remember(url) { mutableStateOf(true) }
     var fullscreenControlsInteraction by remember(url) { mutableIntStateOf(0) }
+    var gestureFeedback by remember(url) { mutableStateOf("") }
+    var gestureFeedbackValue by remember(url) { mutableStateOf("") }
+    var gestureFeedbackKey by remember(url) { mutableIntStateOf(0) }
+    var screenBrightness by remember(context) { mutableStateOf((context.findActivity()?.window?.attributes?.screenBrightness ?: 0.5f).let { if (it < 0f) 0.5f else it })
 
     fun revealFullscreenControls() {
         fullscreenControlsVisible = true
@@ -166,6 +172,14 @@ fun ColumnScope.PremiumPlayerScreen(
 
     LaunchedEffect(fullscreen) {
         if (fullscreen) fullscreenControlsVisible = true
+    }
+
+    LaunchedEffect(gestureFeedbackKey) {
+        if (gestureFeedback.isNotBlank()) {
+            delay(1_300L)
+            gestureFeedback = ""
+            gestureFeedbackValue = ""
+        }
     }
 
     DisposableEffect(fullscreen) {
@@ -305,11 +319,19 @@ fun ColumnScope.PremiumPlayerScreen(
                         onDragStart = { gestureStartX = it.x },
                         onVerticalDrag = { change, dragAmount ->
                             change.consume()
+                            if (fullscreen) revealFullscreenControls()
                             if (gestureStartX < size.width / 2f) {
+                                screenBrightness = (screenBrightness - dragAmount / 500f).coerceIn(0.02f, 1f)
                                 adjustWindowBrightness(context, -dragAmount / 500f)
+                                gestureFeedback = "BRIGHTNESS"
+                                gestureFeedbackValue = "${(screenBrightness * 100).toInt()}%"
                             } else {
                                 adjustMusicVolume(context, -dragAmount / 70f)
+                                volumeLevel = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat()
+                                gestureFeedback = "VOLUME"
+                                gestureFeedbackValue = "${(volumeLevel / maxVolume * 100).toInt()}%"
                             }
+                            gestureFeedbackKey++
                         }
                     )
                 }
@@ -427,6 +449,19 @@ fun ColumnScope.PremiumPlayerScreen(
                 }
             }
 
+            if (fullscreen && fullscreenControlsVisible && gestureFeedback.isNotBlank()) {
+                Surface(modifier = Modifier.align(Alignment.Center), color = Color(0xD91A2638), shape = RoundedCornerShape(18.dp)) {
+                    Row(Modifier.padding(horizontal = 22.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (gestureFeedback == "BRIGHTNESS") Icons.Outlined.Brightness6 else Icons.Outlined.VolumeUp, contentDescription = null, tint = PlayerBlue, modifier = Modifier.size(25.dp))
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(gestureFeedback, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(gestureFeedbackValue, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+            }
+
             if (!isPlaying && playerError.isBlank()) {
                 Surface(
                     modifier = Modifier.align(Alignment.Center),
@@ -457,11 +492,21 @@ fun ColumnScope.PremiumPlayerScreen(
                     }
                 }
             }
-            if (!fullscreen || fullscreenControlsVisible) Row(
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-                    .background(Color(0xCC102233), RoundedCornerShape(12.dp)).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+            if (!fullscreen || fullscreenControlsVisible) {
+                Row(
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                        .background(Color(0xCC102233), RoundedCornerShape(12.dp)),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (fullscreen) IconButton(onClick = { fullscreen = false }) {
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = "Exit fullscreen", tint = Color.White)
+                    }
+                }
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                        .background(Color(0xCC102233), RoundedCornerShape(12.dp)).padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                 Box {
                     TextButton(onClick = { aspectMenu = true }) {
                         Text("FIT: $aspectRatio", color = Color.White, fontSize = 10.sp)
@@ -478,6 +523,7 @@ fun ColumnScope.PremiumPlayerScreen(
                         contentDescription = if (fullscreen) "Exit full screen" else "Full screen",
                         tint = Color.White
                     )
+                }
                 }
             }
 
