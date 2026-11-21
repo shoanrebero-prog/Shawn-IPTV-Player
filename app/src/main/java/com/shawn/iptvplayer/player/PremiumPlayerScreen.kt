@@ -208,7 +208,13 @@ fun ColumnScope.PremiumPlayerScreen(
         }
     }
 
-    BackHandler(enabled = fullscreen) { fullscreen = false }
+    BackHandler(enabled = fullscreen) {
+        if (fullscreenControlsVisible) {
+            fullscreenControlsVisible = false
+        } else {
+            fullscreen = false
+        }
+    }
 
     var resumeApplied by remember(controller, initialPositionMs) { mutableStateOf(false) }
     LaunchedEffect(controller, initialPositionMs, isPlaying) {
@@ -285,6 +291,7 @@ fun ColumnScope.PremiumPlayerScreen(
                             }
                         },
                         onDoubleTap = { offset ->
+                            if (fullscreen) revealFullscreenControls()
                             val target = if (offset.x < size.width / 2f) {
                                 positionMs - 30_000L
                             } else {
@@ -391,6 +398,24 @@ fun ColumnScope.PremiumPlayerScreen(
                             statusMessage = "Both playback attempts failed."
                         }
                     )
+                }
+            }
+
+            if (fullscreen && fullscreenControlsVisible) {
+                Surface(
+                    modifier = Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 12.dp),
+                    onClick = { fullscreen = false },
+                    color = Color(0xCC07131F),
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(Icons.Outlined.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        Spacer(Modifier.width(6.dp))
+                        Text("BACK", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
