@@ -212,6 +212,11 @@ fun ShawnApp() {
         else repository.observeContinueWatchingItems(profileId)
     }
     val continueItems by continueItemsFlow.collectAsStateWithLifecycle(initialValue = emptyList())
+    val recentContentFlow = remember(profileId) {
+        if (profileId == null) flowOf(emptyList())
+        else repository.observeRecentContent(profileId)
+    }
+    val recentContent by recentContentFlow.collectAsStateWithLifecycle(initialValue = emptyList())
     val continueEpisodeFlow = remember(profileId) {
         if (profileId == null) flowOf(emptyList())
         else repository.observeContinueWatchingEpisodes(profileId)
@@ -586,6 +591,7 @@ fun ShawnApp() {
                         playlistName = saved?.name ?: "My Playlist",
                         sectionStates = sectionStates,
                         continueItems = continueItems,
+                        recentItems = recentContent,
                         favoriteCount = favoriteItems.size,
                         status = status,
                         online = online,
@@ -599,7 +605,12 @@ fun ShawnApp() {
                         onOpenFavorites = { destination = "FAVORITES" },
                         onOpenGuide = { destination = "GUIDE" },
                         onOpenSearch = { destination = "SEARCH" },
-                        onOpenContinue = { destination = "CONTINUE" }
+                        onOpenContinue = { destination = "CONTINUE" },
+                        onOpenRecent = { item ->
+                            destination = "SEARCH"
+                            globalSearchText = item.name
+                            committedGlobalSearch = item.name
+                        }
                     )
 
                     activeKind != null -> SectionScreen(
