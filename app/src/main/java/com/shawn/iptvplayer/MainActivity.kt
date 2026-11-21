@@ -1057,7 +1057,8 @@ private fun ColumnScope.SettingsScreen(
             Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("ABOUT", color = Blue, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
                 Text("WORLD SMART IPTV PRO", color = TextPrimary, fontWeight = FontWeight.Bold)
-                Text("Version 1.5.0 • Xtream Codes • Local catalogue • VLC / Media3 playback", color = Muted, fontSize = 10.sp)
+                Text("Version 2.0.0 • Xtream Codes • Local catalogue • VLC / Media3 playback", color = Muted, fontSize = 10.sp)
+                Text("App Developed and Designed by Shoan Rebeiro", color = Muted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -1707,13 +1708,12 @@ private fun formatEpgTime(epochMillis: Long): String =
 
 @Composable
 private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
-    var moreExpanded by remember { mutableStateOf(false) }
-    val moreDestinations = setOf("FAVORITES", "CONTINUE", "GUIDE", "SEARCH", "SETTINGS")
     val destinations = listOf(
         "HOME" to (Icons.Outlined.Home to "Home"),
         "LIVE TV" to (Icons.Outlined.LiveTv to "Live"),
         "MOVIES" to (Icons.Outlined.Movie to "Movies"),
-        "TV SERIES" to (Icons.Outlined.VideoLibrary to "Series")
+        "TV SERIES" to (Icons.Outlined.VideoLibrary to "Series"),
+        "SEARCH" to (Icons.Outlined.Search to "Search")
     )
     NavigationBar(
         modifier = Modifier.fillMaxWidth(),
@@ -1724,7 +1724,7 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
         destinations.forEach { (destination, pair) ->
             NavigationBarItem(
                 selected = selected == destination,
-                onClick = { moreExpanded = false; onSelect(destination) },
+                onClick = { onSelect(destination) },
                 icon = { Icon(pair.first, contentDescription = pair.second) },
                 label = { Text(pair.second, fontSize = 10.sp, maxLines = 1) },
                 alwaysShowLabel = true,
@@ -1736,39 +1736,6 @@ private fun BottomNavigationBar(selected: String, onSelect: (String) -> Unit) {
                     indicatorColor = PanelRaised
                 )
             )
-        }
-        Box(Modifier.weight(1f)) {
-            Row(Modifier.fillMaxWidth()) {
-                NavigationBarItem(
-                    selected = selected in moreDestinations,
-                    onClick = { moreExpanded = true },
-                    icon = { Icon(Icons.Outlined.Folder, contentDescription = "More") },
-                    label = { Text("More", fontSize = 10.sp, maxLines = 1) },
-                    alwaysShowLabel = true,
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Blue,
-                        selectedTextColor = TextPrimary,
-                        unselectedIconColor = Muted,
-                        unselectedTextColor = Muted,
-                        indicatorColor = PanelRaised
-                    )
-                )
-            }
-            DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
-                listOf(
-                    Triple("SEARCH", "Search", Icons.Outlined.Search),
-                    Triple("FAVORITES", "Favourites", Icons.Outlined.Star),
-                    Triple("CONTINUE", "Continue watching", Icons.Outlined.PlaylistAdd),
-                    Triple("GUIDE", "TV guide", Icons.Outlined.LiveTv),
-                    Triple("SETTINGS", "Settings", Icons.Outlined.Settings)
-                ).forEach { (destination, label, icon) ->
-                    DropdownMenuItem(
-                        text = { Text(label) },
-                        leadingIcon = { Icon(icon, contentDescription = null) },
-                        onClick = { moreExpanded = false; onSelect(destination) }
-                    )
-                }
-            }
         }
     }
 }
