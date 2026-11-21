@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -69,8 +71,7 @@ fun androidx.compose.foundation.layout.ColumnScope.PremiumHomeScreen(
                     }
                     Spacer(Modifier.height(13.dp))
                     Text("Welcome back", color = HomeMuted, fontSize = 12.sp)
-                    Text("Your entertainment,
-one destination.", color = Color.White, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Your entertainment,\\none destination.", color = Color.White, fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold)
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -95,8 +96,7 @@ one destination.", color = Color.White, fontSize = 24.sp, lineHeight = 28.sp, fo
             ) {
                 Column(Modifier.fillMaxWidth(0.78f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("YOUR PREMIUM ENTERTAINMENT HUB", color = Color(0xFFD9D6FF), fontSize = 8.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.3.sp)
-                    Text("Stream without
-limits.", color = Color.White, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Stream without\\nlimits.", color = Color.White, fontSize = 25.sp, lineHeight = 29.sp, fontWeight = FontWeight.ExtraBold)
                     Text(playlistName, color = Color(0xFFD8E1FF), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Button(
                         onClick = { onOpenSection("LIVE TV") },
