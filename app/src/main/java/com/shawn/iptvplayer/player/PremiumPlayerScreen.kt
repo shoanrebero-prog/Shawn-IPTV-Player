@@ -683,8 +683,6 @@ fun ColumnScope.PremiumPlayerScreen(
     }
 }
 
-}
-
 @Composable
 private fun VlcPlayerSurface(
     url: String,
